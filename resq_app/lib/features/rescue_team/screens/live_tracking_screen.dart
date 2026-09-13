@@ -250,39 +250,47 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
               ),
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.person_pin_circle_rounded,
-                      color: AppColors.primary,
-                      size: 32,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            widget.victimName,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final details = Row(
+                      children: [
+                        const Icon(
+                          Icons.person_pin_circle_rounded,
+                          color: AppColors.primary,
+                          size: 32,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                widget.victimName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                              Text(
+                                'Distance: 0.8 km • Multi-hop Mesh Beacon',
+                                softWrap: true,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            'Distance: 0.8 km • Multi-hop Mesh Beacon',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ElevatedButton(
+                        ),
+                      ],
+                    );
+
+                    final action = ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.success,
                       ),
@@ -298,8 +306,23 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
                         );
                       },
                       child: const Text('Mark Rescued'),
-                    ),
-                  ],
+                    );
+
+                    if (constraints.maxWidth < 420) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [details, const SizedBox(height: 12), action],
+                      );
+                    }
+
+                    return Row(
+                      children: [
+                        Expanded(child: details),
+                        const SizedBox(width: 12),
+                        action,
+                      ],
+                    );
+                  },
                 ),
               ),
             ),

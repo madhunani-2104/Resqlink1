@@ -1,6 +1,7 @@
 const SosAlert = require('../models/SosAlert');
 const User = require('../models/User');
 const HelpReward = require('../models/HelpReward');
+const RescueFeedback = require('../models/RescueFeedback');
 const { predictEmergencyRisk } = require('../utils/riskPredictor');
 
 const findSosAlertByParam = async (idOrSosId) => {
@@ -677,37 +678,128 @@ const cancelSosAlert = async (
 
 const getRescueActivities = async (req, res, next) => {
   try {
-    const rewards = await HelpReward.find({ helperId: req.user._id })
+    const canViewAllActivities = req.user.role === 'admin';
+    const rewards = await HelpReward.find(
+      canViewAllActivities ? {} : { helperId: req.user._id },
+    )
       .populate('helperId', 'name role')
       .populate('sosId')
       .sort({ rewardedAt: -1 });
+    const victimAlerts = await SosAlert.find({
+      userId: req.user._id,
+      status: { $in: ['RESOLVED', 'RESCUED'] },
+    })
+      .populate('respondedBy', 'name role')
+      .populate('assignedResponder', 'name role')
+      .sort({ resolvedAt: -1, updatedAt: -1 });
+    const feedbacks = await RescueFeedback.find(
+      canViewAllActivities
+        ? {}
+        : { $or: [{ victimId: req.user._id }, { responderId: req.user._id }] },
+    );
+    const feedbackBySosId = new Map(
+      feedbacks.map((feedback) => [feedback.sosId.toString(), feedback]),
+    );
 
-    const activities = rewards
+    const toFeedback = (feedback) => feedback
+      ? {
+          id: feedback._id,
+          rating: feedback.rating,
+          text: feedback.text,
+          submittedAt: feedback.createdAt,
+        }
+      : null;
+    const toActivity = ({ alert, rescuer, points, viewerRole, id }) => ({
+      id,
+      sosId: alert._id,
+      viewerRole,
+      rescuer,
+      emergencyType: 'SOS',
+      identifiedBy: alert.riskReason || `Severity ${alert.severity}`,
+      actionsTaken: 'SOS acknowledged and resolved',
+      outcome: alert.status,
+      victim: { id: alert.userId, name: alert.userName },
+      location: alert.location,
+      hazard: {
+        severity: alert.severity,
+        riskLevel: alert.riskLevel,
+        riskScore: alert.riskScore,
+      },
+      completedAt: alert.resolvedAt || alert.updatedAt,
+      feedback: toFeedback(feedbackBySosId.get(alert._id.toString())),
+      points,
+    });
+
+    const responderActivities = rewards
       .filter((reward) => reward.sosId)
-      .map((reward) => {
-        const alert = reward.sosId;
-        return {
-          id: reward._id,
-          rescuer: reward.helperId,
-          emergencyType: 'SOS',
-          identifiedBy: alert.riskReason || `Severity ${alert.severity}`,
-          actionsTaken: 'SOS acknowledged and resolved',
-          outcome: alert.status,
-          victim: { id: alert.userId, name: alert.userName },
-          location: alert.location,
-          hazard: {
-            severity: alert.severity,
-            riskLevel: alert.riskLevel,
-            riskScore: alert.riskScore,
-          },
-          completedAt: alert.resolvedAt || reward.rewardedAt,
-          feedback: null,
-          points: reward.points,
-        };
-      });
+      .map((reward) => toActivity({
+        alert: reward.sosId,
+        rescuer: reward.helperId,
+        points: reward.points,
+        viewerRole: canViewAllActivities ? 'admin' : 'responder',
+        id: reward._id,
+      }));
+    const victimActivities = victimAlerts.map((alert) => toActivity({
+      alert,
+      rescuer: alert.respondedBy || alert.assignedResponder || null,
+      points: 0,
+      viewerRole: 'victim',
+      id: alert._id,
+    }));
 
-    res.json({ success: true, data: activities });
+    res.json({
+      success: true,
+      data: req.user.role === 'rescue_team' || req.user.role === 'admin'
+        ? responderActivities
+        : victimActivities,
+    });
   } catch (error) {
+    next(error);
+  }
+};
+
+const submitRescueFeedback = async (req, res, next) => {
+  try {
+    const rating = Number(req.body.rating);
+    const text = typeof req.body.text === 'string' ? req.body.text.trim() : '';
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ success: false, message: 'Rating must be an integer from 1 to 5' });
+    }
+    if (text.length > 2000) {
+      return res.status(400).json({ success: false, message: 'Feedback must be 2000 characters or fewer' });
+    }
+
+    const alert = await findSosAlertByParam(req.params.id);
+    if (!alert ||
+        alert.userId.toString() !== req.user._id.toString() ||
+        !['RESOLVED', 'RESCUED'].includes(alert.status)) {
+      return res.status(404).json({ success: false, message: 'Completed rescue for this victim was not found' });
+    }
+    const responderId = alert.respondedBy || alert.assignedResponder;
+    if (!responderId) {
+      return res.status(409).json({ success: false, message: 'This rescue has no assigned responder' });
+    }
+
+    const feedback = await RescueFeedback.create({
+      sosId: alert._id,
+      victimId: req.user._id,
+      responderId,
+      rating,
+      text,
+    });
+    res.status(201).json({
+      success: true,
+      data: {
+        id: feedback._id,
+        rating: feedback.rating,
+        text: feedback.text,
+        submittedAt: feedback.createdAt,
+      },
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({ success: false, message: 'Feedback has already been submitted for this rescue' });
+    }
     next(error);
   }
 };
@@ -719,4 +811,5 @@ module.exports = {
   resolveSosAlert,
   cancelSosAlert,
   getRescueActivities,
+  submitRescueFeedback,
 };

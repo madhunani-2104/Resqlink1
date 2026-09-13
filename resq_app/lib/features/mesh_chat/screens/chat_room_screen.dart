@@ -560,13 +560,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.insert_drive_file_rounded, color: Colors.white),
             const SizedBox(width: 8),
-            Flexible(
+            Expanded(
               child: Text(
                 attachment.fileName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
@@ -815,7 +816,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                               const SizedBox(height: 5),
 
                               Row(
-                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   const Icon(
                                     Icons.cell_tower,
@@ -823,13 +823,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                     color: Colors.white54,
                                   ),
                                   const SizedBox(width: 4),
-                                  Text(
-                                    isMyMsg
-                                        ? '$status • Hops: ${msg.hopCount}'
-                                        : 'Hops: ${msg.hopCount}',
-                                    style: const TextStyle(
-                                      color: Colors.white54,
-                                      fontSize: 10,
+                                  Expanded(
+                                    child: Text(
+                                      isMyMsg
+                                          ? '$status • Hops: ${msg.hopCount}'
+                                          : 'Hops: ${msg.hopCount}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white54,
+                                        fontSize: 10,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -868,24 +872,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     } else {
                       _startVoiceRecording();
                     }
-                  },
-
-                  onLongPressStart: (_) {
-                    debugPrint('CHAT MIC UI: LONG PRESS START');
-
-                    _startVoiceRecording();
-                  },
-
-                  onLongPressEnd: (_) {
-                    debugPrint('CHAT MIC UI: LONG PRESS END');
-
-                    _stopVoiceRecording();
-                  },
-
-                  onLongPressCancel: () {
-                    debugPrint('CHAT MIC UI: LONG PRESS CANCEL');
-
-                    _stopVoiceRecording();
                   },
 
                   child: Container(

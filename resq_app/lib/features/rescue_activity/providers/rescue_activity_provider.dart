@@ -64,4 +64,16 @@ class RescueActivityProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  Future<void> submitFeedback({
+    required String sosId,
+    required int rating,
+    required String text,
+  }) async {
+    await _dioClient.instance.post(
+      ApiEndpoints.rescueFeedback(sosId),
+      data: {'rating': rating, 'text': text.trim()},
+    );
+    await loadActivities();
+  }
 }

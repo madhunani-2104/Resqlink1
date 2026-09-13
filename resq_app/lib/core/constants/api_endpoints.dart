@@ -65,6 +65,8 @@ class ApiEndpoints {
 
   static const String rescueActivities = '/sos/activity';
 
+  static String rescueFeedback(String id) => '/sos/$id/feedback';
+
   static String acknowledgeSos(String id) {
     return '/sos/$id/acknowledge';
   }

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../map/providers/map_provider.dart';
+import '../../sos/models/sos_model.dart';
 
 class HeatMapsScreen extends StatefulWidget {
   const HeatMapsScreen({Key? key}) : super(key: key);
@@ -49,33 +50,34 @@ class _HeatMapsScreenState extends State<HeatMapsScreen> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children:
-                    [
-                      'Distress Heat',
-                      'Evacuation Routes',
-                      'Safe Zones',
-                      'Water Level Risk',
-                    ].map((layer) {
-                      final isSelected = _activeLayer == layer;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8.0),
-                        child: ChoiceChip(
-                          label: Text(layer),
-                          selected: isSelected,
-                          selectedColor: AppColors.headerBlue,
-                          labelStyle: TextStyle(
-                            color: isSelected ? Colors.white : Colors.black87,
-                            fontWeight: isSelected
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                          ),
-                          onSelected: (selected) {
-                            if (selected) setState(() => _activeLayer = layer);
-                          },
-                        ),
-                      );
-                    }).toList(),
+                children: ['Distress Heat'].map((layer) {
+                  final isSelected = _activeLayer == layer;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8.0),
+                    child: ChoiceChip(
+                      label: Text(layer),
+                      selected: isSelected,
+                      selectedColor: AppColors.headerBlue,
+                      labelStyle: TextStyle(
+                        color: isSelected ? Colors.white : Colors.black87,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
+                      onSelected: (selected) {
+                        if (selected) setState(() => _activeLayer = layer);
+                      },
+                    ),
+                  );
+                }).toList(),
               ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: Text(
+              'Evacuation routes and water-level risk overlays are unavailable because no real GIS data source exists.',
+              style: TextStyle(fontSize: 11, color: Colors.black54),
             ),
           ),
           Expanded(
@@ -166,24 +168,27 @@ class _HeatMapsScreenState extends State<HeatMapsScreen> {
                             ),
                             if (_activeLayer == 'Distress Heat') ...[
                               CircleLayer(
-                                circles: victims.map((victim) {
-                                  final color = victim.severity == 'CRITICAL'
-                                      ? AppColors.severityCritical
-                                      : victim.severity == 'HIGH'
-                                      ? AppColors.severityHigh
-                                      : AppColors.severityMedium;
-                                  return CircleMarker(
-                                    point: LatLng(
-                                      victim.latitude,
-                                      victim.longitude,
-                                    ),
-                                    radius: 180,
-                                    useRadiusInMeter: true,
-                                    color: color.withOpacity(0.22),
-                                    borderColor: color,
-                                    borderStrokeWidth: 2,
-                                  );
-                                }).toList(),
+                                circles: victims
+                                    .where(
+                                      (victim) =>
+                                          _hasRiskData(victim) &&
+                                          victim.accuracy > 0,
+                                    )
+                                    .map((victim) {
+                                      final color = _riskColor(victim);
+                                      return CircleMarker(
+                                        point: LatLng(
+                                          victim.latitude,
+                                          victim.longitude,
+                                        ),
+                                        radius: victim.accuracy,
+                                        useRadiusInMeter: true,
+                                        color: color.withOpacity(0.22),
+                                        borderColor: color,
+                                        borderStrokeWidth: 2,
+                                      );
+                                    })
+                                    .toList(),
                               ),
                               MarkerLayer(
                                 markers: victims.map((victim) {
@@ -229,12 +234,17 @@ class _HeatMapsScreenState extends State<HeatMapsScreen> {
                                   children: const [
                                     _LegendItem(
                                       color: AppColors.severityCritical,
-                                      label: 'High Risk (SOS > 10)',
+                                      label: 'High Risk',
                                     ),
                                     SizedBox(width: 18),
                                     _LegendItem(
                                       color: AppColors.severityMedium,
                                       label: 'Moderate Risk',
+                                    ),
+                                    SizedBox(width: 18),
+                                    _LegendItem(
+                                      color: AppColors.success,
+                                      label: 'Low Risk',
                                     ),
                                     SizedBox(width: 18),
                                     _LegendItem(
@@ -257,6 +267,31 @@ class _HeatMapsScreenState extends State<HeatMapsScreen> {
         ],
       ),
     );
+  }
+
+  Color _riskColor(SosModel victim) {
+    final risk = victim.riskLevel?.toUpperCase();
+    final severity = victim.severity.toUpperCase();
+    if (risk == 'HIGH' ||
+        risk == 'CRITICAL' ||
+        severity == 'HIGH' ||
+        severity == 'CRITICAL' ||
+        (victim.riskScore ?? 0) >= 70) {
+      return AppColors.severityCritical;
+    }
+    if (risk == 'MEDIUM' ||
+        risk == 'MODERATE' ||
+        severity == 'MEDIUM' ||
+        (victim.riskScore ?? 0) >= 40) {
+      return AppColors.severityMedium;
+    }
+    return AppColors.success;
+  }
+
+  bool _hasRiskData(SosModel victim) {
+    return victim.riskLevel != null ||
+        victim.riskScore != null ||
+        victim.severity.trim().isNotEmpty;
   }
 }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import '../../../core/network/dio_client.dart';
 import '../../../core/constants/api_endpoints.dart';
 import '../../../core/utils/logger.dart';
@@ -50,14 +51,9 @@ class AdminProvider extends ChangeNotifier {
         _stats = AdminStats.fromJson(response.data['data']);
       }
     } catch (e) {
-      AppLogger.warning('Admin stats server error, setting fallback stats', 'AdminProvider');
-      _stats = AdminStats(
-        totalUsers: 14,
-        totalResponders: 4,
-        activeSosCount: 2,
-        acknowledgedSosCount: 1,
-        rescuedSosCount: 8,
-        totalMeshPackets: 142,
+      AppLogger.warning(
+        'Admin stats server error; retaining current stats',
+        'AdminProvider',
       );
     } finally {
       _isLoading = false;

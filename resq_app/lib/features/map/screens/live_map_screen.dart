@@ -114,10 +114,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               CircleLayer(
                 circles: mapProvider.victims
                     .where(
-                      (victim) =>
-                          victim.accuracy > 0 &&
-                          (victim.riskLevel != null ||
-                              victim.riskScore != null),
+                      (victim) => _hasRiskData(victim) && victim.accuracy > 0,
                     )
                     .map((victim) {
                       final color = _riskColor(victim);
@@ -209,7 +206,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                   // SOS Victims
                   ...mapProvider.victims
                       .where((v) {
-                        return v.riskLevel != null || v.riskScore != null;
+                        return _hasRiskData(v);
                       })
                       .map((v) {
                         return Marker(
@@ -289,6 +286,35 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               ),
             ),
           ),
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: Card(
+              color: AppColors.darkSurface.withOpacity(0.9),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildRiskLegendItem('High', AppColors.severityCritical),
+                      const SizedBox(width: 14),
+                      _buildRiskLegendItem(
+                        'Moderate',
+                        AppColors.severityMedium,
+                      ),
+                      const SizedBox(width: 14),
+                      _buildRiskLegendItem('Low', AppColors.success),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -314,13 +340,45 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
 
   Color _riskColor(SosModel victim) {
     final risk = victim.riskLevel?.toUpperCase();
-    if (risk == 'HIGH' || (victim.riskScore ?? 0) >= 70) {
+    final severity = victim.severity.toUpperCase();
+    if (risk == 'HIGH' ||
+        risk == 'CRITICAL' ||
+        severity == 'HIGH' ||
+        severity == 'CRITICAL' ||
+        (victim.riskScore ?? 0) >= 70) {
       return AppColors.severityCritical;
     }
-    if (risk == 'MEDIUM' || (victim.riskScore ?? 0) >= 40) {
+    if (risk == 'MEDIUM' ||
+        risk == 'MODERATE' ||
+        severity == 'MEDIUM' ||
+        (victim.riskScore ?? 0) >= 40) {
       return AppColors.severityMedium;
     }
     return AppColors.success;
+  }
+
+  bool _hasRiskData(SosModel victim) {
+    return victim.riskLevel != null ||
+        victim.riskScore != null ||
+        victim.severity.trim().isNotEmpty;
+  }
+
+  Widget _buildRiskLegendItem(String label, Color color) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          '$label risk area',
+          style: const TextStyle(fontSize: 11, color: Colors.white),
+        ),
+      ],
+    );
   }
 
   void _showMarkerDetails(

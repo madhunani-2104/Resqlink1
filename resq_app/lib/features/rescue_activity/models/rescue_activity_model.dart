@@ -1,5 +1,7 @@
 class RescueActivityModel {
   final String id;
+  final String sosId;
+  final String viewerRole;
   final String rescuerName;
   final String rescuerRole;
   final String emergencyType;
@@ -15,10 +17,14 @@ class RescueActivityModel {
   final double? riskScore;
   final DateTime completedAt;
   final String? feedback;
+  final int? feedbackRating;
+  final DateTime? feedbackSubmittedAt;
   final int points;
 
   const RescueActivityModel({
     required this.id,
+    required this.sosId,
+    required this.viewerRole,
     required this.rescuerName,
     required this.rescuerRole,
     required this.emergencyType,
@@ -34,6 +40,8 @@ class RescueActivityModel {
     required this.riskScore,
     required this.completedAt,
     required this.feedback,
+    required this.feedbackRating,
+    required this.feedbackSubmittedAt,
     required this.points,
   });
 
@@ -53,6 +61,8 @@ class RescueActivityModel {
 
     return RescueActivityModel(
       id: json['id']?.toString() ?? '',
+      sosId: json['sosId']?.toString() ?? json['id']?.toString() ?? '',
+      viewerRole: json['viewerRole']?.toString() ?? 'responder',
       rescuerName: rescuer['name']?.toString() ?? 'Unknown rescuer',
       rescuerRole: rescuer['role']?.toString() ?? '',
       emergencyType: json['emergencyType']?.toString() ?? '',
@@ -69,7 +79,17 @@ class RescueActivityModel {
       completedAt:
           DateTime.tryParse(json['completedAt']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
-      feedback: json['feedback']?.toString(),
+      feedback: json['feedback'] is Map
+          ? (json['feedback']['text']?.toString().trim().isEmpty == true
+                ? null
+                : json['feedback']['text']?.toString())
+          : json['feedback']?.toString(),
+      feedbackRating: json['feedback'] is Map
+          ? (json['feedback']['rating'] as num?)?.toInt()
+          : null,
+      feedbackSubmittedAt: json['feedback'] is Map
+          ? DateTime.tryParse(json['feedback']['submittedAt']?.toString() ?? '')
+          : null,
       points: (json['points'] as num?)?.toInt() ?? 0,
     );
   }

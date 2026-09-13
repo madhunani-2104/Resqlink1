@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/file_access_service.dart';
 import '../../sos/providers/sos_provider.dart';
+import '../../rescue_activity/models/rescue_activity_model.dart';
+import '../../rescue_activity/providers/rescue_activity_provider.dart';
 import '../providers/admin_provider.dart';
 
 class ReportsExportScreen extends StatelessWidget {
@@ -14,10 +16,12 @@ class ReportsExportScreen extends StatelessWidget {
   Future<void> _exportFormat(BuildContext context, String format) async {
     final adminProvider = context.read<AdminProvider>();
     final sosProvider = context.read<SosProvider>();
+    final activityProvider = RescueActivityProvider();
 
     await Future.wait([
       adminProvider.fetchAdminStats(),
       sosProvider.fetchDispatchQueue(),
+      activityProvider.loadActivities(),
     ]);
 
     final stats = adminProvider.stats;
@@ -33,12 +37,15 @@ class ReportsExportScreen extends StatelessWidget {
         'totalMeshPackets': stats.totalMeshPackets,
       },
       'activeSos': alerts.map((alert) => alert.toJson()).toList(),
+      'completedRescueActivities': activityProvider.activities
+          .map(_activityToJson)
+          .toList(),
     };
 
     final isJson = format == 'JSON';
     final content = isJson
         ? const JsonEncoder.withIndent('  ').convert(reportData)
-        : _toCsv(reportData, alerts);
+        : _toCsv(reportData, alerts, activityProvider.activities);
     final fileName = isJson
         ? 'resq_incident_report.json'
         : 'resq_incident_report.csv';
@@ -60,7 +67,37 @@ class ReportsExportScreen extends StatelessWidget {
     );
   }
 
-  String _toCsv(Map<String, dynamic> reportData, List<dynamic> alerts) {
+  Map<String, dynamic> _activityToJson(RescueActivityModel activity) {
+    return {
+      'activityId': activity.id,
+      'sosId': activity.sosId,
+      'responder': activity.rescuerName,
+      'responderRole': activity.rescuerRole,
+      'victim': activity.victimName,
+      'emergency': activity.emergencyType,
+      'identifiedBy': activity.identifiedBy,
+      'actionsTaken': activity.actionsTaken,
+      'resolution': activity.outcome,
+      'status': activity.outcome,
+      'latitude': activity.latitude,
+      'longitude': activity.longitude,
+      'address': activity.address,
+      'severity': activity.severity,
+      'riskLevel': activity.riskLevel,
+      'riskScore': activity.riskScore,
+      'feedbackRating': activity.feedbackRating,
+      'feedback': activity.feedback,
+      'feedbackSubmittedAt': activity.feedbackSubmittedAt?.toIso8601String(),
+      'completedAt': activity.completedAt.toIso8601String(),
+      'points': activity.points,
+    };
+  }
+
+  String _toCsv(
+    Map<String, dynamic> reportData,
+    List<dynamic> alerts,
+    List<RescueActivityModel> activities,
+  ) {
     final summary = reportData['summary'] as Map<String, dynamic>;
     final rows = <String>[
       'Section,Metric,Value',
@@ -80,6 +117,31 @@ class ReportsExportScreen extends StatelessWidget {
           alert.severity,
           alert.accuracy,
           alert.batteryLevel,
+        ].map(_csvValue).join(','),
+      ),
+      '',
+      'Activity ID,SOS ID,Responder,Responder Role,Victim,Emergency,Actions,Resolution,Status,Latitude,Longitude,Address,Severity,Risk Level,Risk Score,Feedback Rating,Feedback,Completed At,Points',
+      ...activities.map(
+        (activity) => [
+          activity.id,
+          activity.sosId,
+          activity.rescuerName,
+          activity.rescuerRole,
+          activity.victimName,
+          activity.emergencyType,
+          activity.actionsTaken,
+          activity.outcome,
+          activity.outcome,
+          activity.latitude,
+          activity.longitude,
+          activity.address,
+          activity.severity,
+          activity.riskLevel,
+          activity.riskScore,
+          activity.feedbackRating,
+          activity.feedback,
+          activity.completedAt.toIso8601String(),
+          activity.points,
         ].map(_csvValue).join(','),
       ),
     ];
@@ -108,6 +170,25 @@ class ReportsExportScreen extends StatelessWidget {
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 14),
+            Card(
+              child: ListTile(
+                leading: const Icon(
+                  Icons.history_edu_outlined,
+                  color: AppColors.success,
+                  size: 32,
+                ),
+                title: const Text('Completed Rescue Activity Report'),
+                subtitle: const Text(
+                  'Incident, victim, responder, risk, resolution and feedback data',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Export completed rescue report',
+                  icon: const Icon(Icons.download),
+                  onPressed: () => _exportFormat(context, 'JSON'),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
             Card(
               child: ListTile(
                 leading: const Icon(

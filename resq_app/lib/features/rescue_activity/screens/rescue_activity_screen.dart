@@ -98,10 +98,89 @@ class _RescueActivityScreenState extends State<RescueActivityScreen>
   }
 }
 
-class _ActivityCard extends StatelessWidget {
+class _ActivityCard extends StatefulWidget {
   final RescueActivityModel activity;
 
   const _ActivityCard({required this.activity});
+
+  @override
+  State<_ActivityCard> createState() => _ActivityCardState();
+}
+
+class _ActivityCardState extends State<_ActivityCard> {
+  RescueActivityModel get activity => widget.activity;
+
+  Future<void> _showFeedbackDialog() async {
+    var rating = 5;
+    final controller = TextEditingController();
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rate the rescue response'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
+            child: StatefulBuilder(
+              builder: (context, setDialogState) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    children: List.generate(5, (index) {
+                      final value = index + 1;
+                      return IconButton(
+                        tooltip: '$value star${value == 1 ? '' : 's'}',
+                        onPressed: () => setDialogState(() => rating = value),
+                        icon: Icon(
+                          value <= rating ? Icons.star : Icons.star_border,
+                          color: AppColors.accentAlert,
+                        ),
+                      );
+                    }),
+                  ),
+                  TextField(
+                    controller: controller,
+                    maxLines: 4,
+                    maxLength: 2000,
+                    decoration: const InputDecoration(
+                      labelText: 'Feedback (optional)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              try {
+                await context.read<RescueActivityProvider>().submitFeedback(
+                  sosId: activity.sosId,
+                  rating: rating,
+                  text: controller.text,
+                );
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+              } catch (error) {
+                if (!dialogContext.mounted) return;
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  SnackBar(content: Text('Unable to submit feedback: $error')),
+                );
+              }
+            },
+            child: const Text('Submit'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -155,8 +234,20 @@ class _ActivityCard extends StatelessWidget {
             _ActivityField('Completed', _formatDate(activity.completedAt)),
             _ActivityField(
               'Feedback / rating',
-              activity.feedback ?? 'Not available',
+              activity.feedbackRating == null
+                  ? (activity.feedback ?? 'Not available')
+                  : '${activity.feedbackRating}/5${activity.feedback == null ? '' : ' • ${activity.feedback}'}',
             ),
+            if (activity.viewerRole == 'victim' &&
+                activity.feedbackRating == null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _showFeedbackDialog,
+                  icon: const Icon(Icons.star_outline),
+                  label: const Text('Leave feedback'),
+                ),
+              ),
           ],
         ),
       ),
