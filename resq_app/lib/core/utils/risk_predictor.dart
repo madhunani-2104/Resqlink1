@@ -18,32 +18,70 @@ class RiskPredictor {
   static const double highThreshold = 70;
 
   static const List<String> _highTerms = [
-    'fire', 'accident', 'unconscious', 'bleeding', 'severe', 'critical',
-    'trapped', 'attack', 'assault', 'danger', 'urgent', 'ambulance',
-    'heart', 'breathing', 'injury', 'injured', 'explosion', 'faint',
+    'fire',
+    'accident',
+    'unconscious',
+    'bleeding',
+    'severe',
+    'critical',
+    'trapped',
+    'attack',
+    'assault',
+    'danger',
+    'urgent',
+    'ambulance',
+    'heart',
+    'breathing',
+    'injury',
+    'injured',
+    'explosion',
+    'faint',
   ];
 
   static const List<String> _mediumTerms = [
-    'help', 'lost', 'stuck', 'threat', 'fall', 'minor injury', 'stranded',
-    'unsafe', 'emergency',
+    'help',
+    'lost',
+    'stuck',
+    'threat',
+    'fall',
+    'minor injury',
+    'stranded',
+    'unsafe',
+    'emergency',
   ];
 
   static const List<String> _lowTerms = [
-    'test', 'false alarm', 'safe', 'resolved', 'minor', 'okay',
+    'test',
+    'false alarm',
+    'safe',
+    'resolved',
+    'minor',
+    'okay',
   ];
 
   static RiskPrediction predict({
     required String severity,
     required String notes,
-    required double latitude,
-    required double longitude,
+    required double? latitude,
+    required double? longitude,
     required double accuracy,
+    bool locationAvailable = false,
   }) {
     var score = 20.0;
-    final reasons = <String>['Base emergency priority applied to an SOS event.'];
+    final reasons = <String>[
+      'Base emergency priority applied to an SOS event.',
+    ];
 
-    final validCoordinates = latitude >= -90 && latitude <= 90 &&
-        longitude >= -180 && longitude <= 180;
+    final validCoordinates =
+        locationAvailable &&
+        latitude != null &&
+        longitude != null &&
+        latitude.isFinite &&
+        longitude.isFinite &&
+        latitude >= -90 &&
+        latitude <= 90 &&
+        longitude >= -180 &&
+        longitude <= 180;
     if (validCoordinates) {
       score += 10;
       reasons.add('Valid GPS coordinates are available.');
@@ -90,7 +128,9 @@ class RiskPredictor {
 
     if (highMatches.isNotEmpty) {
       score += 55;
-      reasons.add('High-severity emergency wording: ${highMatches.join(', ')}.');
+      reasons.add(
+        'High-severity emergency wording: ${highMatches.join(', ')}.',
+      );
     } else if (mediumMatches.isNotEmpty) {
       score += 25;
       reasons.add('Moderate emergency wording: ${mediumMatches.join(', ')}.');
@@ -105,8 +145,8 @@ class RiskPredictor {
     final level = score >= highThreshold
         ? 'HIGH'
         : score >= mediumThreshold
-            ? 'MEDIUM'
-            : 'LOW';
+        ? 'MEDIUM'
+        : 'LOW';
 
     return RiskPrediction(
       riskLevel: level,

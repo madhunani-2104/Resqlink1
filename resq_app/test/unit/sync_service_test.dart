@@ -1,13 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:resq_app/core/utils/distance_calculator.dart';
+import 'package:resq_link/core/utils/distance_calculator.dart';
 
 void main() {
   group('DistanceCalculator Unit Tests', () {
     test('Calculates distance in meters between two coordinates', () {
       // Distance between two points ~ 1km apart
       final double distance = DistanceCalculator.calculateDistanceMeters(
-        40.730610, -73.935242,
-        40.739610, -73.935242,
+        40.730610,
+        -73.935242,
+        40.739610,
+        -73.935242,
       );
 
       expect(distance, greaterThan(900));

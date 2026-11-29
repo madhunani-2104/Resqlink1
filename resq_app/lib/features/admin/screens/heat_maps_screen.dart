@@ -34,8 +34,8 @@ class _HeatMapsScreenState extends State<HeatMapsScreen> {
     final mapProvider = context.watch<MapProvider>();
     final victims = mapProvider.victims;
     final mapCenter = victims.isNotEmpty
-        ? LatLng(victims.first.latitude, victims.first.longitude)
-        : mapProvider.currentLocation;
+        ? LatLng(victims.first.latitude!, victims.first.longitude!)
+        : mapProvider.currentLocation ?? MapProvider.mapViewportCenter;
 
     return Scaffold(
       appBar: AppBar(
@@ -178,8 +178,8 @@ class _HeatMapsScreenState extends State<HeatMapsScreen> {
                                       final color = _riskColor(victim);
                                       return CircleMarker(
                                         point: LatLng(
-                                          victim.latitude,
-                                          victim.longitude,
+                                          victim.latitude!,
+                                          victim.longitude!,
                                         ),
                                         radius: victim.accuracy,
                                         useRadiusInMeter: true,
@@ -194,8 +194,8 @@ class _HeatMapsScreenState extends State<HeatMapsScreen> {
                                 markers: victims.map((victim) {
                                   return Marker(
                                     point: LatLng(
-                                      victim.latitude,
-                                      victim.longitude,
+                                      victim.latitude!,
+                                      victim.longitude!,
                                     ),
                                     width: 42,
                                     height: 42,

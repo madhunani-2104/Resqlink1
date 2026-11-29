@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import 'core/constants/app_theme.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/profile/providers/profile_provider.dart';
@@ -37,27 +38,38 @@ class ResQApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SettingsProvider()),
         ChangeNotifierProvider(create: (_) => CallProvider()),
         ChangeNotifierProxyProvider<AuthProvider, MeshChatProvider>(
-          create: (ctx) => MeshChatProvider('USER-NODE-001'),
-          update: (ctx, auth, previous) =>
-              previous ?? MeshChatProvider(auth.user?.id ?? 'USER-NODE-001'),
+          create: (ctx) => MeshChatProvider(
+            ctx.read<AuthProvider>().user?.meshId ?? 'USER-NODE-001',
+            role: ctx.read<AuthProvider>().user?.role ?? '',
+          ),
+          update: (ctx, auth, previous) {
+            final userId = auth.user?.meshId ?? 'USER-NODE-001';
+            final role = auth.user?.role ?? '';
+            if (previous == null) {
+              return MeshChatProvider(userId, role: role);
+            }
+            previous.updateIdentity(userId, role);
+            return previous;
+          },
         ),
       ],
       child: Consumer2<AuthProvider, SettingsProvider>(
         builder: (context, auth, settings, child) {
           return MaterialApp(
-            title: 'ResQ Emergency System',
+            title: 'ResQ Link Emergency System',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: settings.isDarkMode ? ThemeMode.dark : ThemeMode.light,
             home: auth.isAuthenticated
                 ? (auth.user?.role == 'rescue_team'
-                    ? const RescueTeamPortalScreen()
-                    : const MainNavigationContainer())
+                      ? const RescueTeamPortalScreen()
+                      : const MainNavigationContainer())
                 : const LoginScreen(),
             routes: {
               RescueLoginScreen.routeName: (_) => const RescueLoginScreen(),
-              RescueRegisterScreen.routeName: (_) => const RescueRegisterScreen(),
+              RescueRegisterScreen.routeName: (_) =>
+                  const RescueRegisterScreen(),
             },
           );
         },
@@ -70,7 +82,8 @@ class MainNavigationContainer extends StatefulWidget {
   const MainNavigationContainer({Key? key}) : super(key: key);
 
   @override
-  State<MainNavigationContainer> createState() => _MainNavigationContainerState();
+  State<MainNavigationContainer> createState() =>
+      _MainNavigationContainerState();
 }
 
 class _MainNavigationContainerState extends State<MainNavigationContainer> {
@@ -83,7 +96,9 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> {
       final auth = context.read<AuthProvider>();
       final userId = auth.user?.id ?? '';
       if (userId.isNotEmpty) {
-        context.read<SosProvider>().connectUserEmergencyAlertStream(userId: userId);
+        context.read<SosProvider>().connectUserEmergencyAlertStream(
+          userId: userId,
+        );
         context.read<CallProvider>().connect(userId);
       }
     });
@@ -122,10 +137,7 @@ class _MainNavigationContainerState extends State<MainNavigationContainer> {
     return Scaffold(
       body: Stack(
         children: [
-          IndexedStack(
-            index: _currentIndex,
-            children: pages,
-          ),
+          IndexedStack(index: _currentIndex, children: pages),
           const CallOverlay(),
         ],
       ),

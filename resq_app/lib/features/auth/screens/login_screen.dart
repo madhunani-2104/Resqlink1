@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../providers/auth_provider.dart';
 import 'register_screen.dart';
 import 'forgot_password_screen.dart';
@@ -17,15 +18,15 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
+  final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
 
   void _submitLogin() async {
     if (_formKey.currentState!.validate()) {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final success = await authProvider.login(
-        _emailController.text.trim(),
-        _passwordController.text.trim(),
+        _identifierController.text.trim(),
+        _passwordController.text,
       );
 
       if (!success && mounted) {
@@ -84,11 +85,27 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 36),
                   CustomTextField(
-                    controller: _emailController,
-                    labelText: 'Email Address',
-                    prefixIcon: Icons.email_outlined,
-                    keyboardType: TextInputType.emailAddress,
-                    validator: (val) => val != null && val.contains('@') ? null : 'Enter a valid email',
+                    controller: _identifierController,
+                    labelText: 'Email or Mobile Number',
+                    prefixIcon: Icons.alternate_email,
+                    keyboardType: TextInputType.text,
+                    validator: (value) {
+                      final identifier = value?.trim() ?? '';
+                      final emailPattern = RegExp(
+                        r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                      );
+                      final phonePattern = RegExp(
+                        r'^(?:\+91|0091)?[6-9]\d{9}$',
+                      );
+                      final phone = identifier.replaceAll(
+                        RegExp(r'[\s().-]'),
+                        '',
+                      );
+                      return emailPattern.hasMatch(identifier) ||
+                              phonePattern.hasMatch(phone)
+                          ? null
+                          : 'Enter a valid email or Indian mobile number';
+                    },
                   ),
                   const SizedBox(height: 16),
                   CustomTextField(
@@ -96,7 +113,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     labelText: 'Password',
                     prefixIcon: Icons.lock_outline,
                     obscureText: true,
-                    validator: (val) => val != null && val.length >= 6 ? null : 'Min 6 characters required',
+                    validator: (val) =>
+                        val != null && val.length >= 6 && val.length <= 128
+                        ? null
+                        : 'Password must be 6-128 characters',
                   ),
                   Align(
                     alignment: Alignment.centerRight,
@@ -104,7 +124,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
+                          MaterialPageRoute(
+                            builder: (_) => const ForgotPasswordScreen(),
+                          ),
                         );
                       },
                       child: const Text('Forgot Password?'),
@@ -125,7 +147,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         onTap: () {
                           Navigator.push(
                             context,
-                            MaterialPageRoute(builder: (_) => const RegisterScreen()),
+                            MaterialPageRoute(
+                              builder: (_) => const RegisterScreen(),
+                            ),
                           );
                         },
                         child: const Text(

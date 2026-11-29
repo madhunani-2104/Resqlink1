@@ -16,4 +16,17 @@ const canTransition = (from, to) =>
 const isDispatchableStatus = (status) =>
   ['PENDING', 'ASSIGNED', 'ACKNOWLEDGED', 'ACTIVE'].includes(status);
 
-module.exports = { STATUS_TRANSITIONS, canTransition, isDispatchableStatus };
+const getSosAlertLookup = (id) => {
+  const value = typeof id === 'string' ? id.trim() : '';
+  if (!value || value.length > 128) return null;
+  return /^[a-fA-F0-9]{24}$/.test(value)
+    ? { $or: [{ _id: value }, { sosId: value }] }
+    : { sosId: value };
+};
+
+module.exports = {
+  STATUS_TRANSITIONS,
+  canTransition,
+  isDispatchableStatus,
+  getSosAlertLookup,
+};

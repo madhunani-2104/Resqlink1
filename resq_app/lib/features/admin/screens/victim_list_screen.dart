@@ -12,6 +12,26 @@ class VictimListScreen extends StatefulWidget {
 }
 
 class _VictimListScreenState extends State<VictimListScreen> {
+  Future<void> _performDispatchAction(Future<bool> Function() action) async {
+    final success = await action();
+    if (!success && mounted) {
+      final provider = context.read<SosProvider>();
+      await provider.fetchDispatchQueue();
+      await provider.fetchResponders();
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? 'Dispatch update accepted.'
+              : 'Dispatch update failed. The queue was refreshed.',
+        ),
+        backgroundColor: success ? AppColors.success : Colors.red,
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -121,12 +141,15 @@ class _VictimListScreenState extends State<VictimListScreen> {
                     ),
                   ),
                 ),
-                Text(
-                  alert.severity,
-                  style: const TextStyle(
-                    color: AppColors.primaryLight,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
+                Flexible(
+                  child: Text(
+                    alert.severity,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      color: AppColors.primaryLight,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
@@ -135,14 +158,27 @@ class _VictimListScreenState extends State<VictimListScreen> {
             Text('Phone: ${alert.userPhone}'),
             const SizedBox(height: 4),
             Text(
-              'Location: (${alert.latitude.toStringAsFixed(5)}, '
-              '${alert.longitude.toStringAsFixed(5)})',
+              'Location: ${alert.address.trim().isEmpty ? 'Address unavailable' : alert.address}\n'
+              '${alert.locationAvailable ? 'GPS: (${alert.latitude!.toStringAsFixed(5)}, ${alert.longitude!.toStringAsFixed(5)})' : 'GPS: unavailable'}',
               style: const TextStyle(color: AppColors.bleActive),
             ),
+            const SizedBox(height: 4),
+            Text('Emergency type: SOS'),
+            const SizedBox(height: 4),
+            Text('Severity: ${alert.severity}'),
+            const SizedBox(height: 4),
+            Text('Risk level: ${alert.riskLevel ?? 'Not available'}'),
+            if (alert.riskScore != null)
+              Text('Risk score: ${alert.riskScore!.toStringAsFixed(0)}/100'),
+            const SizedBox(height: 4),
+            Text('Situation / details: ${alert.emergencyDetails}'),
+            const SizedBox(height: 4),
+            const Text('Recommended response: Not available'),
             const SizedBox(height: 4),
             Text('Status: ${alert.status}'),
             if (alert.assignedResponderName != null)
               Text('Responder: ${alert.assignedResponderName}'),
+            Text('Created: ${_formatTrackingTime(alert.createdAt)}'),
             _buildTrackingSummary(alert),
             const SizedBox(height: 10),
             Wrap(
@@ -164,22 +200,33 @@ class _VictimListScreenState extends State<VictimListScreen> {
                     }).toList(),
                     onChanged: (responderId) {
                       if (responderId != null) {
-                        provider.assignResponder(alert.sosId, responderId);
+                        _performDispatchAction(
+                          () => provider.assignResponder(
+                            alert.sosId,
+                            responderId,
+                          ),
+                        );
                       }
                     },
                   ),
                 if (alert.status == 'ASSIGNED')
                   FilledButton.tonal(
-                    onPressed: () => provider.updateDispatchStatus(
-                      alert.sosId,
-                      'ACKNOWLEDGED',
+                    onPressed: () => _performDispatchAction(
+                      () => provider.updateDispatchStatus(
+                        alert.sosId,
+                        'ACKNOWLEDGED',
+                      ),
                     ),
                     child: const Text('Acknowledge'),
                   ),
                 if (alert.status == 'ACKNOWLEDGED')
                   FilledButton.tonal(
-                    onPressed: () =>
-                        provider.updateDispatchStatus(alert.sosId, 'RESOLVED'),
+                    onPressed: () => _performDispatchAction(
+                      () => provider.updateDispatchStatus(
+                        alert.sosId,
+                        'RESOLVED',
+                      ),
+                    ),
                     child: const Text('Resolve'),
                   ),
               ],
@@ -193,8 +240,10 @@ class _VictimListScreenState extends State<VictimListScreen> {
   Widget _buildTrackingSummary(dynamic alert) {
     final details = <String>[
       'Status: ${alert.status}',
-      'Victim: (${alert.latitude.toStringAsFixed(5)}, '
-          '${alert.longitude.toStringAsFixed(5)})',
+      alert.locationAvailable
+          ? 'Victim: (${alert.latitude!.toStringAsFixed(5)}, '
+                '${alert.longitude!.toStringAsFixed(5)})'
+          : 'Victim location: unavailable',
       'Created: ${_formatTrackingTime(alert.createdAt)}',
     ];
 
@@ -209,8 +258,10 @@ class _VictimListScreenState extends State<VictimListScreen> {
     }
     if (alert.batteryLevel >= 0) {
       details.add('Battery: ${alert.batteryLevel}%');
-    } else if (alert.riskLevel?.toString().trim().isNotEmpty == true) {
-      details.add('Risk: ${alert.riskLevel}');
+    }
+    details.add('Risk: ${alert.riskLevel ?? 'Not available'}');
+    if (alert.riskReason.trim().isNotEmpty) {
+      details.add('Risk reason: ${alert.riskReason}');
     }
 
     return Text(

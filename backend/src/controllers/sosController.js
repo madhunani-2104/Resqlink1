@@ -3,6 +3,8 @@ const User = require('../models/User');
 const HelpReward = require('../models/HelpReward');
 const RescueFeedback = require('../models/RescueFeedback');
 const { predictEmergencyRisk } = require('../utils/riskPredictor');
+const { isValidCoordinatePair } = require('../utils/locationUtils');
+const { notifySosRecipients } = require('../services/sosNotificationService');
 
 const findSosAlertByParam = async (idOrSosId) => {
   const query = idOrSosId.match(/^[0-9a-fA-F]{24}$/)
@@ -17,6 +19,108 @@ const findSosAlertByParam = async (idOrSosId) => {
       };
 
   return SosAlert.findOne(query);
+};
+
+const getEvidenceReferences = (notes) => {
+  if (typeof notes !== 'string' || notes.trim().length === 0) return [];
+
+  return notes
+    .split('\n')
+    .filter((line) => line.startsWith('SOS_PHOTO_BASE64:') || line.startsWith('SOS_VOICE_BASE64:'))
+    .map((line) => {
+      const type = line.startsWith('SOS_PHOTO_BASE64:') ? 'photo' : 'voice';
+      const encoded = line.substring(line.indexOf(':') + 1);
+      try {
+        const payload = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'));
+        return {
+          type,
+          fileName: payload.fileName || 'Not provided',
+          mimeType: payload.mimeType || 'Not provided',
+          available: true,
+        };
+      } catch (_) {
+        return {
+          type,
+          fileName: 'Attachment payload present but unreadable',
+          mimeType: 'Not provided',
+          available: false,
+        };
+      }
+    });
+};
+
+const getIncidentDraft = async (req, res, next) => {
+  try {
+    const alert = await findSosAlertByParam(req.params.id);
+    if (!alert) {
+      return res.status(404).json({
+        success: false,
+        message: 'SOS Alert not found',
+      });
+    }
+
+    await alert.populate([
+      { path: 'assignedResponder', select: 'name phone role' },
+      { path: 'respondedBy', select: 'name phone role' },
+    ]);
+
+    const details = typeof alert.notes === 'string'
+      ? alert.notes
+          .split('\n')
+          .filter((line) => !line.startsWith('SOS_PHOTO_BASE64:') && !line.startsWith('SOS_VOICE_BASE64:'))
+          .join('\n')
+          .replace(/^SOS_MESSAGE:/, '')
+          .trim()
+      : '';
+
+    return res.json({
+      success: true,
+      data: {
+        title: 'FIR / Emergency Incident Draft',
+        documentStatus: 'DRAFT',
+        legalStatus: 'Not filed, registered, submitted to police, or accepted',
+        generatedAt: new Date(),
+        incident: {
+          databaseId: alert._id,
+          sosId: alert.sosId,
+          emergencyType: 'SOS',
+          emergencyDetails: details || 'Not provided',
+          victim: {
+            id: alert.userId,
+            name: alert.userName || 'Not provided',
+            phone: alert.userPhone || 'Not provided',
+            medicalInfo: alert.medicalInfoSummary || 'Not provided',
+          },
+          location: alert.location || 'Not provided',
+          createdAt: alert.createdAt,
+          updatedAt: alert.updatedAt,
+          severity: alert.severity || 'Not provided',
+          hazard: {
+            riskLevel: alert.riskLevel || 'Not provided',
+            riskScore: alert.riskScore ?? 'Not provided',
+            riskReason: alert.riskReason || 'Not provided',
+            riskPredictedAt: alert.riskPredictedAt || 'Not provided',
+          },
+          evidence: getEvidenceReferences(alert.notes),
+          rescue: {
+            status: alert.status || 'Not provided',
+            assignedResponder: alert.assignedResponder || 'Not provided',
+            respondedBy: alert.respondedBy || 'Not provided',
+            assignedAt: alert.assignedAt || 'Not provided',
+            acknowledgedAt: alert.acknowledgedAt || 'Not provided',
+            resolvedAt: alert.resolvedAt || 'Not provided',
+          },
+          mesh: {
+            isRelayed: alert.isMeshRelayed,
+            relayHops: alert.relayHops,
+            relayNodes: alert.meshRelayNodes,
+          },
+        },
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
 };
 
 // ============================================================
@@ -54,24 +158,19 @@ const createSosAlert = async (req, res, next) => {
     // Validate GPS
     // ----------------------------------------------------------
 
-    const hasValidCoordinate = (
-      value,
-      min,
-      max,
-    ) =>
-      typeof value === 'number' &&
-      Number.isFinite(value) &&
-      value >= min &&
-      value <= max;
+    const hasLatitude = latitude !== undefined && latitude !== null;
+    const hasLongitude = longitude !== undefined && longitude !== null;
+    const locationAvailable = hasLatitude && hasLongitude &&
+      isValidCoordinatePair(latitude, longitude);
 
     if (
-      !hasValidCoordinate(latitude, -90, 90) ||
-      !hasValidCoordinate(longitude, -180, 180)
+      hasLatitude !== hasLongitude ||
+      (hasLatitude && !locationAvailable)
     ) {
       return res.status(400).json({
         success: false,
         message:
-          'A valid current GPS latitude and longitude are required for SOS.',
+          'GPS coordinates must include a valid latitude and longitude.',
       });
     }
 
@@ -160,12 +259,12 @@ const createSosAlert = async (req, res, next) => {
       },
 
       location: {
-        latitude,
-        longitude,
+        ...(locationAvailable ? { latitude, longitude } : {}),
         altitude: normalizedAltitude,
         accuracy: normalizedAccuracy,
         address: address || '',
       },
+      locationAvailable,
 
       batteryLevel:
         typeof batteryLevel === 'number'
@@ -204,13 +303,14 @@ const createSosAlert = async (req, res, next) => {
     // Update user location
     // ----------------------------------------------------------
 
-    user.lastLocation = {
-      latitude,
-      longitude,
-      updatedAt: new Date(),
-    };
-
-    await user.save();
+    if (locationAvailable) {
+      user.lastLocation = {
+        latitude,
+        longitude,
+        updatedAt: new Date(),
+      };
+      await user.save();
+    }
 
     // ----------------------------------------------------------
     // Socket.IO
@@ -269,6 +369,16 @@ const createSosAlert = async (req, res, next) => {
       }
     }
 
+    const rescueUsers = await User.find({
+      role: { $in: ['rescue_team', 'admin'] },
+      isActive: true,
+    }).select('email phone role availabilityStatus');
+    const notifications = await notifySosRecipients({
+      alert: sosAlert,
+      user,
+      rescueUsers,
+    });
+
     // ----------------------------------------------------------
     // Response
     // ----------------------------------------------------------
@@ -276,6 +386,7 @@ const createSosAlert = async (req, res, next) => {
     return res.status(201).json({
       success: true,
       data: sosAlert,
+      notifications,
     });
   } catch (error) {
     next(error);
@@ -807,6 +918,7 @@ const submitRescueFeedback = async (req, res, next) => {
 module.exports = {
   createSosAlert,
   getActiveSosAlerts,
+  getIncidentDraft,
   acknowledgeSosAlert,
   resolveSosAlert,
   cancelSosAlert,

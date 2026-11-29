@@ -45,7 +45,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
     final initialPosition = await LocationService.getCurrentPosition();
     if (!mounted) return;
 
-    if (initialPosition != null) {
+    if (_isUsablePosition(initialPosition)) {
       setState(() {
         _currentPosition = initialPosition;
       });
@@ -58,10 +58,23 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
     _positionSubscription = positionStream.listen((position) {
       if (!mounted) return;
       setState(() {
-        _currentPosition = position;
+        _currentPosition = _isUsablePosition(position) ? position : null;
       });
       _fitRoute();
     });
+  }
+
+  bool _isUsablePosition(Position? position) {
+    if (position == null ||
+        !position.latitude.isFinite ||
+        !position.longitude.isFinite) {
+      return false;
+    }
+    return position.latitude >= -90 &&
+        position.latitude <= 90 &&
+        position.longitude >= -180 &&
+        position.longitude <= 180 &&
+        (position.latitude != 0 || position.longitude != 0);
   }
 
   void _fitRoute() {
@@ -82,7 +95,9 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
 
   String get _displayCoordinates {
     final position = _currentPosition;
-    if (position == null) return widget.coordinates;
+    if (position == null || !_isUsablePosition(position)) {
+      return 'GPS unavailable';
+    }
 
     return '${position.latitude.toStringAsFixed(5)}, '
         '${position.longitude.toStringAsFixed(5)}';
@@ -93,7 +108,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
 
   LatLng? get _responderLocation {
     final position = _currentPosition;
-    if (position == null) return null;
+    if (position == null || !_isUsablePosition(position)) return null;
     return LatLng(position.latitude, position.longitude);
   }
 
@@ -142,7 +157,11 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Live Tracking: ${widget.victimName}'),
+        title: Text(
+          'Live Tracking: ${widget.victimName}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         backgroundColor: AppColors.headerBlue,
       ),
       body: Stack(

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:resq_app/features/sos/models/sos_model.dart';
+import 'package:resq_link/features/sos/models/sos_model.dart';
 
 void main() {
   test('dispatch model preserves assigned responder metadata', () {

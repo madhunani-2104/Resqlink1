@@ -19,7 +19,7 @@ class RescueLoginScreen extends StatefulWidget {
 
 class _RescueLoginScreenState extends State<RescueLoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
+  final _identifierController = TextEditingController();
   final _passwordController = TextEditingController();
 
   Future<void> _submitLogin() async {
@@ -27,8 +27,8 @@ class _RescueLoginScreenState extends State<RescueLoginScreen> {
 
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final success = await authProvider.rescueLogin(
-      _emailController.text.trim(),
-      _passwordController.text.trim(),
+      _identifierController.text.trim(),
+      _passwordController.text,
     );
 
     if (!mounted) return;
@@ -41,7 +41,9 @@ class _RescueLoginScreenState extends State<RescueLoginScreen> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(authProvider.errorMessage ?? 'Rescue team login failed'),
+          content: Text(
+            authProvider.errorMessage ?? 'Rescue team login failed',
+          ),
           backgroundColor: AppColors.primary,
         ),
       );
@@ -62,7 +64,11 @@ class _RescueLoginScreenState extends State<RescueLoginScreen> {
               key: _formKey,
               child: Column(
                 children: [
-                  const Icon(Icons.shield_rounded, size: 76, color: AppColors.headerBlue),
+                  const Icon(
+                    Icons.shield_rounded,
+                    size: 76,
+                    color: AppColors.headerBlue,
+                  ),
                   const SizedBox(height: 18),
                   const Text(
                     'Rescue Team Portal',
@@ -70,11 +76,27 @@ class _RescueLoginScreenState extends State<RescueLoginScreen> {
                   ),
                   const SizedBox(height: 28),
                   CustomTextField(
-                    controller: _emailController,
-                    labelText: 'Team Email',
-                    prefixIcon: Icons.email_outlined,
-                    keyboardType: TextInputType.emailAddress,
-                    validator: (val) => val != null && val.contains('@') ? null : 'Enter a valid email',
+                    controller: _identifierController,
+                    labelText: 'Team Email or Mobile Number',
+                    prefixIcon: Icons.alternate_email,
+                    keyboardType: TextInputType.text,
+                    validator: (value) {
+                      final identifier = value?.trim() ?? '';
+                      final emailPattern = RegExp(
+                        r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                      );
+                      final phonePattern = RegExp(
+                        r'^(?:\+91|0091)?[6-9]\d{9}$',
+                      );
+                      final phone = identifier.replaceAll(
+                        RegExp(r'[\s().-]'),
+                        '',
+                      );
+                      return emailPattern.hasMatch(identifier) ||
+                              phonePattern.hasMatch(phone)
+                          ? null
+                          : 'Enter a valid email or Indian mobile number';
+                    },
                   ),
                   const SizedBox(height: 16),
                   CustomTextField(
@@ -82,7 +104,10 @@ class _RescueLoginScreenState extends State<RescueLoginScreen> {
                     labelText: 'Password',
                     prefixIcon: Icons.lock_outline,
                     obscureText: true,
-                    validator: (val) => val != null && val.length >= 6 ? null : 'Min 6 characters required',
+                    validator: (val) =>
+                        val != null && val.length >= 6 && val.length <= 128
+                        ? null
+                        : 'Password must be 6-128 characters',
                   ),
                   const SizedBox(height: 24),
                   CustomButton(
@@ -92,7 +117,10 @@ class _RescueLoginScreenState extends State<RescueLoginScreen> {
                   ),
                   const SizedBox(height: 12),
                   TextButton(
-                    onPressed: () => Navigator.pushNamed(context, RescueRegisterScreen.routeName),
+                    onPressed: () => Navigator.pushNamed(
+                      context,
+                      RescueRegisterScreen.routeName,
+                    ),
                     child: const Text('Register Rescue Team Account'),
                   ),
                 ],

@@ -2,6 +2,20 @@ import 'dart:convert';
 
 enum MeshPacketType { chat, sosBeacon, locationUpdate, ack, nodeHeartbeat }
 
+bool _hasUsableCoordinates(double? latitude, double? longitude) {
+  if (latitude == null ||
+      longitude == null ||
+      !latitude.isFinite ||
+      !longitude.isFinite ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180) {
+    return false;
+  }
+  return latitude != 0 || longitude != 0;
+}
+
 class MeshPacket {
   final String packetId;
   final String senderId;
@@ -29,13 +43,17 @@ class MeshPacket {
     this.ttl = 7,
     this.hopCount = 0,
     List<String>? relayedBy,
-    this.latitude,
-    this.longitude,
+    double? latitude,
+    double? longitude,
     this.riskLevel,
     this.riskScore,
     this.riskReason,
     DateTime? timestampSent,
-  }) : relayedBy = relayedBy ?? [],
+  }) : latitude = _hasUsableCoordinates(latitude, longitude) ? latitude : null,
+       longitude = _hasUsableCoordinates(latitude, longitude)
+           ? longitude
+           : null,
+       relayedBy = relayedBy ?? [],
        timestampSent = timestampSent ?? DateTime.now();
 
   /// Create packet from JSON Map
@@ -50,10 +68,10 @@ class MeshPacket {
       ttl: json['ttl'] ?? 7,
       hopCount: json['hopCount'] ?? 0,
       relayedBy: _parseRelayedBy(json['relayedBy']),
-      latitude: json['latitude'] != null
+      latitude: json['latitude'] is num
           ? (json['latitude'] as num).toDouble()
           : null,
-      longitude: json['longitude'] != null
+      longitude: json['longitude'] is num
           ? (json['longitude'] as num).toDouble()
           : null,
       riskLevel: json['riskLevel']?.toString(),

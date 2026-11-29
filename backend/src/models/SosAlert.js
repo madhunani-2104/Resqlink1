@@ -13,12 +13,13 @@ const SosAlertSchema = new mongoose.Schema(
       notes: { type: String },
     },
     location: {
-      latitude: { type: Number, required: true },
-      longitude: { type: Number, required: true },
+      latitude: { type: Number },
+      longitude: { type: Number },
       altitude: { type: Number, default: 0 },
       accuracy: { type: Number, default: 0 },
       address: { type: String, default: '' },
     },
+    locationAvailable: { type: Boolean, default: false },
     batteryLevel: { type: Number, default: 100 },
     status: {
       type: String,

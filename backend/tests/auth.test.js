@@ -8,11 +8,37 @@ describe('Auth Endpoints', () => {
     expect(res.body).toHaveProperty('status', 'HEALTHY');
   });
 
-  it('POST /api/auth/login with missing parameters should return 401 or 400', async () => {
+  it('POST /api/auth/login with missing parameters should return 400 without querying MongoDB', async () => {
     const res = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'nonexistent@resq.org', password: 'wrongpassword' });
-    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+      .send({});
+    expect(res.statusCode).toBe(400);
     expect(res.body.success).toBe(false);
+  });
+
+  it('POST /api/auth/register rejects invalid email and phone before database access', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({
+        name: 'Test User',
+        email: 'invalid',
+        phone: '123',
+        password: 'password123',
+      });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.success).toBe(false);
+  });
+
+  it('POST /api/auth/verify-reset-otp rejects malformed codes before database access', async () => {
+    const res = await request(app)
+      .post('/api/auth/verify-reset-otp')
+      .send({
+        identifier: 'user@example.test',
+        otp: '12',
+      });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toMatch(/six-digit/i);
   });
 });

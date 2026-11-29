@@ -3,27 +3,12 @@ class ApiEndpoints {
   // BACKEND
   // ============================================================
 
-  // PC IP:
-  // 192.168.170.7
-  //
-  // Backend:
-  // http://192.168.170.7:5000
-  //
-  // API:
-  // http://192.168.170.7:5000/api
-  //
-  // IMPORTANT:
-  // Phone and PC must be connected to the same Wi-Fi.
-  //
-  // Backend should listen on:
-  // 0.0.0.0:5000
-  //
-  // NOT only:
-  // localhost:5000
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://resq-backend-zgnr.onrender.com/api',
+  );
 
-  static const String baseUrl = 'https://resq-backend-zgnr.onrender.com/api';
-
-  static const String webBaseUrl = 'http://localhost:5000/api';
+  static const String webBaseUrl = baseUrl;
 
   // ============================================================
   // AUTH
@@ -38,6 +23,8 @@ class ApiEndpoints {
   static const String rescueRegister = '/auth/rescue-register';
 
   static const String forgotPassword = '/auth/forgot-password';
+
+  static const String verifyResetOtp = '/auth/verify-reset-otp';
 
   static const String resetPassword = '/auth/reset-password';
 
@@ -64,6 +51,8 @@ class ApiEndpoints {
   static const String activeSos = '/sos/active';
 
   static const String rescueActivities = '/sos/activity';
+
+  static String incidentDraft(String id) => '/sos/$id/draft';
 
   static String rescueFeedback(String id) => '/sos/$id/feedback';
 

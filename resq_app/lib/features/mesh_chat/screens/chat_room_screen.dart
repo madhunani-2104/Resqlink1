@@ -394,6 +394,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       return;
     }
 
+    if (FileAccessService.isWeb) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Web file attachments are deferred; chat messages remain available.',
+          ),
+        ),
+      );
+      return;
+    }
+
     final picked = await FileAccessService.pickFile();
 
     if (!mounted || picked == null) {
@@ -716,7 +727,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.channelName),
+        title: Text(
+          widget.channelName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: isBroadcast
             ? null
             : [

@@ -3,6 +3,18 @@ import 'package:geolocator/geolocator.dart';
 import '../utils/logger.dart';
 
 class LocationService {
+  static bool _isUsablePosition(Position position) {
+    final latitude = position.latitude;
+    final longitude = position.longitude;
+    return latitude.isFinite &&
+        longitude.isFinite &&
+        latitude >= -90 &&
+        latitude <= 90 &&
+        longitude >= -180 &&
+        longitude <= 180 &&
+        (latitude != 0 || longitude != 0);
+  }
+
   /// Request GPS permissions and fetch the device's current position.
   /// Returns null when location services/permissions are unavailable instead
   /// of fabricating coordinates.
@@ -35,10 +47,20 @@ class LocationService {
         return null;
       }
 
-      return await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.best,
-        timeLimit: const Duration(seconds: 15),
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.best,
+          timeLimit: Duration(seconds: 15),
+        ),
       );
+      if (!_isUsablePosition(position)) {
+        AppLogger.warning(
+          'GPS returned an invalid or unavailable coordinate.',
+          'LocationService',
+        );
+        return null;
+      }
+      return position;
     } on LocationServiceDisabledException {
       AppLogger.warning(
         'Location services became unavailable while reading GPS.',
@@ -92,7 +114,7 @@ class LocationService {
           accuracy: LocationAccuracy.best,
           distanceFilter: 5,
         ),
-      );
+      ).where(_isUsablePosition);
     } on LocationServiceDisabledException {
       AppLogger.warning(
         'Location services became unavailable while starting GPS updates.',

@@ -20,6 +20,8 @@ class MeshChatScreen extends StatelessWidget {
     final respondersOpsMessageCount = chatProvider.messages
         .where((message) => message.receiverId == 'RESPONDERS_OPS')
         .length;
+    final canViewResponderOperations =
+        chatProvider.role == 'rescue_team' || chatProvider.role == 'admin';
 
     return Scaffold(
       appBar: AppBar(
@@ -120,24 +122,26 @@ class MeshChatScreen extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 12),
-                _buildChannelCard(
-                  context,
-                  title: 'Rescue Team Ops',
-                  subtitle: 'Tactical channel for rescue teams, coordinators, and medics',
-                  icon: Icons.shield_outlined,
-                  badgeText: '$respondersOpsMessageCount msgs',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const ChatRoomScreen(
-                          channelName: 'Rescue Team Ops',
-                          receiverId: 'RESPONDERS_OPS',
+                if (canViewResponderOperations) ...[
+                  _buildChannelCard(
+                    context,
+                    title: 'Rescue Team Ops',
+                    subtitle: 'Tactical channel for rescue teams, coordinators, and medics',
+                    icon: Icons.shield_outlined,
+                    badgeText: '$respondersOpsMessageCount msgs',
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const ChatRoomScreen(
+                            channelName: 'Rescue Team Ops',
+                            receiverId: 'RESPONDERS_OPS',
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                ),
+                      );
+                    },
+                  ),
+                ],
                 const SizedBox(height: 20),
                 const Text(
                   'Nearby Devices',
@@ -182,11 +186,15 @@ class MeshChatScreen extends StatelessWidget {
                         ),
                         title: Text(
                           peer.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         subtitle: Text(
                           '${peer.transport} • ${peer.id}'
                           '${peer.ipAddress != null ? '\nIP: ${peer.ipAddress}' : ''}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 11),
                         ),
                         trailing: Row(

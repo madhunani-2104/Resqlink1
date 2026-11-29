@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 
 import '../constants/api_endpoints.dart';
 import '../services/preference_service.dart';
+import '../utils/logger.dart';
 
 class DioClient {
   static final DioClient _instance = DioClient._internal();
@@ -48,8 +49,21 @@ class DioClient {
             if (token != null && token.trim().isNotEmpty) {
               options.headers['Authorization'] = 'Bearer ${token.trim()}';
             }
-          } catch (_) {
-            // Continue request even if token lookup fails.
+          } catch (error, stackTrace) {
+            AppLogger.error(
+              'Unable to read the saved authentication token',
+              error,
+              stackTrace,
+              'DioClient',
+            );
+            handler.reject(
+              DioException(
+                requestOptions: options,
+                error: error,
+                type: DioExceptionType.unknown,
+              ),
+            );
+            return;
           }
 
           handler.next(options);
@@ -61,16 +75,18 @@ class DioClient {
     // LOGGING
     // ============================================================
 
-    _dio.interceptors.add(
-      LogInterceptor(
-        request: true,
-        requestHeader: true,
-        requestBody: true,
-        responseHeader: true,
-        responseBody: true,
-        error: true,
-      ),
-    );
+    if (kDebugMode) {
+      _dio.interceptors.add(
+        LogInterceptor(
+          request: true,
+          requestHeader: false,
+          requestBody: false,
+          responseHeader: false,
+          responseBody: false,
+          error: false,
+        ),
+      );
+    }
   }
 
   // ============================================================

@@ -139,7 +139,7 @@ Low Severity,20%
       SnackBar(
         content: Text(
           saved
-              ? 'Analytics report saved successfully.'
+              ? FileAccessService.exportSuccessMessage('Analytics report')
               : 'Unable to save analytics report.',
         ),
         backgroundColor: saved ? AppColors.success : Colors.red,

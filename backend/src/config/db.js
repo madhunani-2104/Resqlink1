@@ -12,6 +12,13 @@ const connectDB = async () => {
     throw error;
   }
 
+  if (process.env.NODE_ENV === 'production') {
+    const hostMatch = mongoUri.match(/^mongodb(?:\+srv)?:\/\/(?:[^@/]+@)?([^/:?]+)/i);
+    if (hostMatch && /^(localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0)$/i.test(hostMatch[1])) {
+      throw new Error('A local MongoDB address cannot be used in production. Configure the production database URL.');
+    }
+  }
+
   try {
     const conn = await mongoose.connect(mongoUri, {
       serverSelectionTimeoutMS: 10000,

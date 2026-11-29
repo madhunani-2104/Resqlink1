@@ -40,19 +40,27 @@ const UserSchema = new mongoose.Schema(
     helpPoints: { type: Number, default: 0, min: 0 },
     rescuesCompleted: { type: Number, default: 0, min: 0 },
     isActive: { type: Boolean, default: true },
-    resetPasswordToken: String,
-    resetPasswordExpire: Date,
+    resetPasswordToken: { type: String, select: false },
+    resetPasswordExpire: { type: Date, select: false },
+    resetPasswordAttempts: { type: Number, default: 0, min: 0, select: false },
+    resetPasswordLastSentAt: { type: Date, select: false },
+    passwordResetGrantHash: { type: String, select: false },
+    passwordResetGrantExpire: { type: Date, select: false },
   },
   { timestamps: true }
 );
+
+UserSchema.statics.hashPassword = async (password) => {
+  const salt = await bcrypt.genSalt(10);
+  return bcrypt.hash(password, salt);
+};
 
 // Encrypt password using bcrypt before saving
 UserSchema.pre('save', async function (next) {
   if (!this.isModified('password')) {
     return next();
   }
-  const salt = await bcrypt.genSalt(10);
-  this.password = await bcrypt.hash(this.password, salt);
+  this.password = await this.constructor.hashPassword(this.password);
   next();
 });
 

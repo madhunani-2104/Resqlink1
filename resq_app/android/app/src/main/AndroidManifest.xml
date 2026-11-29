@@ -129,10 +129,10 @@
 
     <application
         android:name="${applicationName}"
-        android:label="resq_app"
+        android:label="ResQ Link"
         android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true"
-        android:allowBackup="true"
+        android:usesCleartextTraffic="false"
+        android:allowBackup="false"
         android:supportsRtl="true">
 
         <!-- ================================================== -->

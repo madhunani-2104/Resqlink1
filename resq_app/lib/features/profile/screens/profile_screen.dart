@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/models/user_model.dart';
+import '../../mesh_chat/providers/mesh_chat_provider.dart';
+import '../../sos/providers/sos_provider.dart';
 import 'medical_info_screen.dart';
 import 'emergency_contacts_screen.dart';
 import '../../settings/screens/settings_screen.dart';
@@ -161,7 +163,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               icon: const Icon(Icons.logout),
               label: const Text('Sign Out'),
-              onPressed: () => authProvider.logout(),
+              onPressed: () async {
+                final sosProvider = context.read<SosProvider>();
+                final meshChatProvider = context.read<MeshChatProvider>();
+                await sosProvider.disconnectRealtime();
+                meshChatProvider.disconnectRealtime();
+                await authProvider.logout();
+              },
             ),
           ],
         ),

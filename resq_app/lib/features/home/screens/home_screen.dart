@@ -425,10 +425,10 @@ class HomeScreen extends StatelessWidget {
       future: LocationService.getCurrentPosition(),
       builder: (context, snapshot) {
         final position = snapshot.data;
-        final text = position == null
-            ? 'Locating...'
-            : '${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)}';
         final isLoading = snapshot.connectionState == ConnectionState.waiting;
+        final text = position == null
+            ? (isLoading ? 'Locating...' : 'Location unavailable')
+            : '${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)}';
 
         return Container(
           padding: const EdgeInsets.all(16),

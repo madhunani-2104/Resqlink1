@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +10,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../map/screens/live_map_screen.dart';
 import '../../mesh_chat/screens/mesh_chat_screen.dart';
+import '../../mesh_chat/providers/mesh_chat_provider.dart';
 import '../../sos/models/sos_model.dart';
 import '../../sos/providers/sos_provider.dart';
 import 'live_tracking_screen.dart';
@@ -70,7 +70,12 @@ class _RescueTeamPortalScreenState extends State<RescueTeamPortalScreen> {
           PopupMenuButton<String>(
             onSelected: (value) async {
               if (value == 'logout') {
-                await context.read<AuthProvider>().logout();
+                final sosProvider = context.read<SosProvider>();
+                final meshChatProvider = context.read<MeshChatProvider>();
+                final authProvider = context.read<AuthProvider>();
+                await sosProvider.disconnectRealtime();
+                meshChatProvider.disconnectRealtime();
+                await authProvider.logout();
                 if (!context.mounted) return;
 
                 Navigator.of(context).pushAndRemoveUntil(
@@ -283,9 +288,13 @@ class _AlertCard extends StatelessWidget {
         ? AppColors.severityLow
         : AppColors.severityMedium;
 
-    final locationText =
-        '${alert.latitude.toStringAsFixed(5)}, '
-        '${alert.longitude.toStringAsFixed(5)}';
+    final locationText = alert.locationAvailable
+        ? '${alert.latitude!.toStringAsFixed(5)}, '
+              '${alert.longitude!.toStringAsFixed(5)}'
+        : 'GPS unavailable';
+    final locationDetails = alert.address.trim().isEmpty
+        ? locationText
+        : '${alert.address}\n$locationText';
 
     final backendId = alert.id.isNotEmpty ? alert.id : alert.sosId;
 
@@ -347,7 +356,23 @@ class _AlertCard extends StatelessWidget {
               alert.userPhone.isEmpty ? 'Not available' : alert.userPhone,
             ),
 
-            _infoRow(Icons.location_on_outlined, 'Location', locationText),
+            _infoRow(Icons.location_on_outlined, 'Location', locationDetails),
+
+            _infoRow(Icons.category_outlined, 'Emergency type', 'SOS'),
+
+            _infoRow(Icons.priority_high_outlined, 'Severity', alert.severity),
+
+            _infoRow(
+              Icons.person_search_outlined,
+              'Assigned team',
+              alert.assignedResponderName ?? 'Not assigned',
+            ),
+
+            _infoRow(
+              Icons.schedule_outlined,
+              'Created',
+              _formatAlertTime(alert.createdAt),
+            ),
 
             if (alert.accuracy > 0)
               _infoRow(
@@ -362,31 +387,30 @@ class _AlertCard extends StatelessWidget {
             // ------------------------------------------------------------
             // RISK
             // ------------------------------------------------------------
-            if (alert.riskLevel != null)
-              Container(
-                margin: const EdgeInsets.only(top: 10),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: severityColor.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.warning_amber_rounded, color: severityColor),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Priority: ${alert.riskLevel} '
-                        '(${alert.riskScore?.toStringAsFixed(0) ?? '—'}/100)',
-                        style: TextStyle(
-                          color: severityColor,
-                          fontWeight: FontWeight.bold,
-                        ),
+            Container(
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: severityColor.withOpacity(0.08),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: severityColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Risk level: ${alert.riskLevel ?? 'Not available'} '
+                      '(${alert.riskScore?.toStringAsFixed(0) ?? 'score unavailable'}/100)',
+                      style: TextStyle(
+                        color: severityColor,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+            ),
 
             if (alert.riskReason.isNotEmpty)
               Padding(
@@ -403,8 +427,13 @@ class _AlertCard extends StatelessWidget {
             // ------------------------------------------------------------
             // NOTES / MESSAGE
             // ------------------------------------------------------------
-            if (attachments.message.isNotEmpty)
-              _buildMessageBox(attachments.message),
+            _buildMessageBox('Situation / details: ${alert.emergencyDetails}'),
+
+            _infoRow(
+              Icons.health_and_safety_outlined,
+              'Recommended response',
+              'Not available',
+            ),
 
             // ------------------------------------------------------------
             // PHOTO
@@ -432,94 +461,113 @@ class _AlertCard extends StatelessWidget {
             // ------------------------------------------------------------
             // ACTION BUTTONS
             // ------------------------------------------------------------
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => LiveTrackingScreen(
-                            sosId: alert.sosId,
-                            victimName: alert.userName,
-                            coordinates: locationText,
-                            victimLatitude: alert.latitude,
-                            victimLongitude: alert.longitude,
-                          ),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.navigation_outlined, size: 18),
-                    label: const Text('Track'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.headerBlue,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed:
-                        alert.status == 'ACTIVE' || alert.status == 'PENDING'
-                        ? () async {
-                            final success = await context
-                                .read<SosProvider>()
-                                .markResponding(backendId);
-
-                            if (!context.mounted) return;
-
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  success
-                                      ? 'SOS marked as Responding.'
-                                      : 'Could not update SOS status.',
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final buttons = [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: alert.locationAvailable
+                          ? () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => LiveTrackingScreen(
+                                    sosId: alert.sosId,
+                                    victimName: alert.userName,
+                                    coordinates: locationText,
+                                    victimLatitude: alert.latitude!,
+                                    victimLongitude: alert.longitude!,
+                                  ),
                                 ),
-                                backgroundColor: success
-                                    ? Colors.green
-                                    : Colors.red,
-                              ),
-                            );
-                          }
-                        : null,
-                    child: const Text('Responding'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.success,
-                      foregroundColor: Colors.white,
+                              );
+                            }
+                          : null,
+                      icon: const Icon(Icons.navigation_outlined, size: 18),
+                      label: const Text('Track'),
                     ),
-                    onPressed: alert.status != 'RESCUED'
-                        ? () async {
-                            final success = await context
-                                .read<SosProvider>()
-                                .markResolved(backendId);
-
-                            if (!context.mounted) return;
-
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  success
-                                      ? 'SOS marked as Resolved.'
-                                      : 'Could not resolve SOS.',
-                                ),
-                                backgroundColor: success
-                                    ? Colors.green
-                                    : Colors.red,
-                              ),
-                            );
-                          }
-                        : null,
-                    child: const Text('Resolved'),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.headerBlue,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed:
+                          alert.status == 'ACTIVE' || alert.status == 'PENDING'
+                          ? () async {
+                              final success = await context
+                                  .read<SosProvider>()
+                                  .markResponding(backendId);
+
+                              if (!context.mounted) return;
+
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    success
+                                        ? 'SOS marked as Responding.'
+                                        : 'Could not update SOS status.',
+                                  ),
+                                  backgroundColor: success
+                                      ? Colors.green
+                                      : Colors.red,
+                                ),
+                              );
+                            }
+                          : null,
+                      child: const Text('Responding'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.success,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: alert.status != 'RESCUED'
+                          ? () async {
+                              final success = await context
+                                  .read<SosProvider>()
+                                  .markResolved(backendId);
+
+                              if (!context.mounted) return;
+
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    success
+                                        ? 'SOS marked as Resolved.'
+                                        : 'Could not resolve SOS.',
+                                  ),
+                                  backgroundColor: success
+                                      ? Colors.green
+                                      : Colors.red,
+                                ),
+                              );
+                            }
+                          : null,
+                      child: const Text('Resolved'),
+                    ),
+                  ),
+                ];
+
+                if (constraints.maxWidth < 520) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      buttons[0],
+                      const SizedBox(height: 8),
+                      buttons[2],
+                      const SizedBox(height: 8),
+                      buttons[4],
+                    ],
+                  );
+                }
+
+                return Row(children: buttons);
+              },
             ),
           ],
         ),
@@ -566,6 +614,15 @@ class _AlertCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _formatAlertTime(DateTime time) {
+    final local = time.toLocal();
+    final month = local.month.toString().padLeft(2, '0');
+    final day = local.day.toString().padLeft(2, '0');
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '${local.year}-$month-$day $hour:$minute';
   }
 
   Widget _infoRow(IconData icon, String label, String value) {

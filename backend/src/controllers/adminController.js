@@ -45,7 +45,9 @@ const getAdminStats = async (req, res, next) => {
 // @access  Private (Admin)
 const getAllUsers = async (req, res, next) => {
   try {
-    const users = await User.find().select('-password').sort({ createdAt: -1 });
+    const users = await User.find()
+      .select('-password -resetPasswordToken -resetPasswordExpire')
+      .sort({ createdAt: -1 });
     res.json({ success: true, count: users.length, data: users });
   } catch (error) {
     next(error);
@@ -62,7 +64,8 @@ const updateUserRole = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Invalid role' });
     }
 
-    const user = await User.findByIdAndUpdate(req.params.id, { role }, { new: true }).select('-password');
+    const user = await User.findByIdAndUpdate(req.params.id, { role }, { new: true })
+      .select('-password -resetPasswordToken -resetPasswordExpire');
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }

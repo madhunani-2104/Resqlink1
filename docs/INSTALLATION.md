@@ -32,7 +32,7 @@ This guide details the step-by-step setup procedure required to build, run, and 
    PORT=5000
    NODE_ENV=development
    MONGO_URI=mongodb://127.0.0.1:27017/resq_db
-   JWT_SECRET=resq_emergency_secret_key_2026_jwt_token_btech_capstone
+   JWT_SECRET=<generate-a-random-secret-of-at-least-32-characters>
    JWT_EXPIRE=30d
    ```
 
@@ -46,6 +46,10 @@ This guide details the step-by-step setup procedure required to build, run, and 
    npm run dev
    ```
    *The server will initialize at `http://localhost:5000`.*
+
+   For production, use MongoDB Atlas (or another managed MongoDB service), a
+   unique random `JWT_SECRET`, and the deployed frontend origin in `CLIENT_URL`.
+   Do not reuse the development values or commit credentials.
 
 ---
 

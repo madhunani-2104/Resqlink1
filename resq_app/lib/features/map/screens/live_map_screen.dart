@@ -7,6 +7,9 @@ import '../providers/map_provider.dart';
 import '../../sos/models/sos_model.dart';
 import '../../../core/constants/app_colors.dart';
 
+LatLng _victimPoint(SosModel victim) =>
+    LatLng(victim.latitude!, victim.longitude!);
+
 class LiveMapScreen extends StatefulWidget {
   const LiveMapScreen({Key? key}) : super(key: key);
 
@@ -34,16 +37,14 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   void _fitAllMapLayers() {
     final provider = context.read<MapProvider>();
     final points = <LatLng>[
-      provider.currentLocation,
+      if (provider.currentLocation != null) provider.currentLocation!,
       ...provider.safeZones.map(
         (zone) => LatLng(zone.latitude, zone.longitude),
       ),
       ...provider.shelters.map(
         (shelter) => LatLng(shelter.latitude, shelter.longitude),
       ),
-      ...provider.victims.map(
-        (victim) => LatLng(victim.latitude, victim.longitude),
-      ),
+      ...provider.victims.map(_victimPoint),
     ];
 
     if (points.length < 2) return;
@@ -75,9 +76,9 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
           ),
           IconButton(
             icon: const Icon(Icons.my_location),
-            onPressed: () {
-              _mapController.move(mapProvider.currentLocation, 14.0);
-            },
+            onPressed: mapProvider.currentLocation == null
+                ? null
+                : () => _mapController.move(mapProvider.currentLocation!, 14.0),
           ),
         ],
       ),
@@ -86,7 +87,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
           FlutterMap(
             mapController: _mapController,
             options: MapOptions(
-              initialCenter: mapProvider.currentLocation,
+              initialCenter:
+                  mapProvider.currentLocation ?? MapProvider.mapViewportCenter,
               initialZoom: 14.0,
               onMapReady: _fitAllMapLayers,
             ),
@@ -119,7 +121,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                     .map((victim) {
                       final color = _riskColor(victim);
                       return CircleMarker(
-                        point: LatLng(victim.latitude, victim.longitude),
+                        point: _victimPoint(victim),
                         color: color.withOpacity(0.16),
                         borderColor: color,
                         borderStrokeWidth: 2,
@@ -134,16 +136,17 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               MarkerLayer(
                 markers: [
                   // User Current Location
-                  Marker(
-                    point: mapProvider.currentLocation,
-                    width: 40,
-                    height: 40,
-                    child: const Icon(
-                      Icons.person_pin_circle_rounded,
-                      color: AppColors.secondary,
-                      size: 40,
+                  if (mapProvider.currentLocation != null)
+                    Marker(
+                      point: mapProvider.currentLocation!,
+                      width: 40,
+                      height: 40,
+                      child: const Icon(
+                        Icons.person_pin_circle_rounded,
+                        color: AppColors.secondary,
+                        size: 40,
+                      ),
                     ),
-                  ),
 
                   // Safe Zones
                   ...mapProvider.safeZones.map((sz) {
@@ -210,7 +213,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                       })
                       .map((v) {
                         return Marker(
-                          point: LatLng(v.latitude, v.longitude),
+                          point: _victimPoint(v),
                           width: 52,
                           height: 52,
                           child: Icon(
@@ -223,7 +226,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                       .toList(),
                   ...mapProvider.victims.map((v) {
                     return Marker(
-                      point: LatLng(v.latitude, v.longitude),
+                      point: _victimPoint(v),
                       width: 40,
                       height: 40,
                       child: GestureDetector(

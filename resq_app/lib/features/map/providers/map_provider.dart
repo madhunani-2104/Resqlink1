@@ -11,7 +11,9 @@ import '../../../core/utils/logger.dart';
 class MapProvider extends ChangeNotifier {
   final DioClient _dioClient = DioClient();
 
-  LatLng _currentLocation = const LatLng(40.730610, -73.935242);
+  static const LatLng mapViewportCenter = LatLng(20.5937, 78.9629);
+
+  LatLng? _currentLocation;
   List<SafeZoneModel> _safeZones = [];
   List<ShelterModel> _shelters = [];
   List<SosModel> _victims = [];
@@ -21,7 +23,7 @@ class MapProvider extends ChangeNotifier {
   bool _showShelters = true;
   bool _showVictims = true;
 
-  LatLng get currentLocation => _currentLocation;
+  LatLng? get currentLocation => _currentLocation;
   List<SafeZoneModel> get safeZones => _showSafeZones ? _safeZones : [];
   List<ShelterModel> get shelters => _showShelters ? _shelters : [];
   List<SosModel> get victims => _showVictims ? _victims : [];
@@ -41,7 +43,9 @@ class MapProvider extends ChangeNotifier {
 
     try {
       final pos = await LocationService.getCurrentPosition();
-      if (pos != null) {
+      if (pos != null &&
+          _hasValidCoordinates(pos.latitude, pos.longitude) &&
+          (pos.latitude != 0 || pos.longitude != 0)) {
         _currentLocation = LatLng(pos.latitude, pos.longitude);
       }
 
@@ -108,9 +112,16 @@ class MapProvider extends ChangeNotifier {
 
   List<SosModel> _parseVictims(dynamic value) {
     if (value is! List) return [];
-    return value.whereType<Map<String, dynamic>>().map((item) {
-      return SosModel.fromJson(item);
-    }).toList();
+    return value
+        .whereType<Map<String, dynamic>>()
+        .map((item) {
+          return SosModel.fromJson(item);
+        })
+        .where((victim) {
+          return victim.locationAvailable &&
+              _hasValidCoordinates(victim.latitude, victim.longitude);
+        })
+        .toList();
   }
 
   bool _hasValidSafeZoneCoordinates(SafeZoneModel zone) {
@@ -121,13 +132,16 @@ class MapProvider extends ChangeNotifier {
     return _hasValidCoordinates(shelter.latitude, shelter.longitude);
   }
 
-  bool _hasValidCoordinates(double latitude, double longitude) {
-    return latitude != 0 &&
-        longitude != 0 &&
+  bool _hasValidCoordinates(double? latitude, double? longitude) {
+    return latitude != null &&
+        longitude != null &&
+        latitude.isFinite &&
+        longitude.isFinite &&
         latitude >= -90 &&
         latitude <= 90 &&
         longitude >= -180 &&
-        longitude <= 180;
+        longitude <= 180 &&
+        (latitude != 0 || longitude != 0);
   }
 
   void toggleSafeZones(bool val) {

@@ -1,7 +1,7 @@
 const User = require('../models/User');
 const SosAlert = require('../models/SosAlert');
 const HelpReward = require('../models/HelpReward');
-const { canTransition, isDispatchableStatus } = require('../utils/dispatchUtils');
+const { canTransition, getSosAlertLookup } = require('../utils/dispatchUtils');
 
 const emitDispatchUpdate = (req, alert) => {
   const io = req.app.get('socketio');
@@ -39,9 +39,17 @@ const getResponders = async (req, res, next) => {
 };
 
 const assignSos = async (req, res, next) => {
+  let reservedResponderId = null;
+  let assignmentCommitted = false;
   try {
     const responderId = String(req.body.responderId || '');
-    if (!responderId) return res.status(400).json({ success: false, message: 'responderId is required' });
+    const alertLookup = getSosAlertLookup(req.params.id);
+    if (!/^[a-fA-F0-9]{24}$/.test(responderId)) {
+      return res.status(400).json({ success: false, message: 'A valid responder id is required' });
+    }
+    if (!alertLookup) {
+      return res.status(400).json({ success: false, message: 'A valid SOS identifier is required' });
+    }
 
     const responder = await User.findOneAndUpdate(
       { _id: responderId, role: 'rescue_team', isActive: true, availabilityStatus: 'AVAILABLE' },
@@ -49,10 +57,11 @@ const assignSos = async (req, res, next) => {
       { new: true },
     );
     if (!responder) return res.status(409).json({ success: false, message: 'Responder is not available' });
+    reservedResponderId = responder._id;
 
     const alert = await SosAlert.findOneAndUpdate(
       {
-        $or: [{ _id: req.params.id }, { sosId: req.params.id }],
+        ...alertLookup,
         status: { $in: ['PENDING', 'ACTIVE'] },
         assignedResponder: { $exists: false },
       },
@@ -68,12 +77,27 @@ const assignSos = async (req, res, next) => {
       { new: true },
     );
     if (!alert) {
-      await User.findByIdAndUpdate(responder._id, { availabilityStatus: 'AVAILABLE' });
+      await User.findOneAndUpdate(
+        { _id: responder._id, availabilityStatus: 'BUSY' },
+        { availabilityStatus: 'AVAILABLE' },
+      );
+      reservedResponderId = null;
       return res.status(409).json({ success: false, message: 'SOS cannot be assigned in its current state' });
     }
+    assignmentCommitted = true;
     emitDispatchUpdate(req, alert);
     res.json({ success: true, data: alert });
   } catch (error) {
+    if (reservedResponderId && !assignmentCommitted) {
+      try {
+        await User.findOneAndUpdate(
+          { _id: reservedResponderId, availabilityStatus: 'BUSY' },
+          { availabilityStatus: 'AVAILABLE' },
+        );
+      } catch (rollbackError) {
+        return next(rollbackError);
+      }
+    }
     next(error);
   }
 };
@@ -85,7 +109,11 @@ const updateDispatchStatus = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Invalid dispatch status' });
     }
 
-    const alert = await SosAlert.findOne({ $or: [{ _id: req.params.id }, { sosId: req.params.id }] });
+    const alertLookup = getSosAlertLookup(req.params.id);
+    if (!alertLookup) {
+      return res.status(400).json({ success: false, message: 'A valid SOS identifier is required' });
+    }
+    const alert = await SosAlert.findOne(alertLookup);
     if (!alert) return res.status(404).json({ success: false, message: 'SOS alert not found' });
     if (!canTransition(alert.status, nextStatus)) {
       return res.status(409).json({ success: false, message: `Cannot transition from ${alert.status} to ${nextStatus}` });

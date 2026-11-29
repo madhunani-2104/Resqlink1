@@ -6,7 +6,7 @@ import '../../../core/utils/logger.dart';
 import '../../../core/database/db_helper.dart';
 
 class MeshRouter {
-  final String localNodeId;
+  String localNodeId;
   final Set<String> _seenPacketIds = {};
   final List<MeshPacket> _storeAndForwardBuffer = [];
   final StreamController<MeshPacket> _receivedPacketController =
