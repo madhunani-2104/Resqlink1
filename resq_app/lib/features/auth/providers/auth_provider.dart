@@ -7,15 +7,12 @@ import '../../../core/constants/api_endpoints.dart';
 import '../../../core/services/preference_service.dart';
 import '../../../core/utils/logger.dart';
 
-enum AuthStatus {
-  unauthenticated,
-  authenticating,
-  authenticated,
-  error,
-}
+enum AuthStatus { unauthenticated, authenticating, authenticated, error }
 
 class AuthProvider extends ChangeNotifier {
   final DioClient _dioClient = DioClient();
+  static const Duration _authConnectTimeout = Duration(seconds: 10);
+  static const Duration _authResponseTimeout = Duration(seconds: 20);
 
   AuthStatus _status = AuthStatus.unauthenticated;
   UserModel? _user;
@@ -28,6 +25,12 @@ class AuthProvider extends ChangeNotifier {
   bool get isAuthenticated =>
       _status == AuthStatus.authenticated && _user != null;
 
+  Options get _authRequestOptions => Options(
+    connectTimeout: _authConnectTimeout,
+    sendTimeout: _authResponseTimeout,
+    receiveTimeout: _authResponseTimeout,
+  );
+
   AuthProvider() {
     checkSavedAuth();
   }
@@ -37,10 +40,40 @@ class AuthProvider extends ChangeNotifier {
       final token = await PreferenceService.getAuthToken();
       final userData = await PreferenceService.getUserData();
 
-      if (token != null && userData != null) {
-        _user = UserModel.fromJson(userData);
-        _status = AuthStatus.authenticated;
+      if (token == null || userData == null) return;
+
+      _user = UserModel.fromJson(userData);
+      _status = AuthStatus.authenticated;
+      notifyListeners();
+
+      try {
+        final response = await _dioClient.instance.get(ApiEndpoints.me);
+        if (response.statusCode == 401 || response.data?['success'] != true) {
+          await PreferenceService.clearAll();
+          _user = null;
+          _status = AuthStatus.unauthenticated;
+          notifyListeners();
+          return;
+        }
+
+        final userDataFromServer = Map<String, dynamic>.from(
+          response.data['data'] as Map,
+        )..['token'] = token;
+        _user = UserModel.fromJson(userDataFromServer);
+        await PreferenceService.setUserData(_user!.toJson());
         notifyListeners();
+      } on DioException catch (error) {
+        if (error.response?.statusCode == 401) {
+          await PreferenceService.clearAll();
+          _user = null;
+          _status = AuthStatus.unauthenticated;
+          notifyListeners();
+        } else {
+          AppLogger.warning(
+            'Unable to refresh the saved session; retaining it for offline use.',
+            'AuthProvider',
+          );
+        }
       }
     } catch (e) {
       AppLogger.error(
@@ -52,7 +85,7 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> login(String email, String password) async {
+  Future<bool> login(String identifier, String password) async {
     _status = AuthStatus.authenticating;
     _errorMessage = null;
     notifyListeners();
@@ -60,22 +93,16 @@ class AuthProvider extends ChangeNotifier {
     try {
       final response = await _dioClient.instance.post(
         ApiEndpoints.login,
-        data: {
-          'email': email,
-          'password': password,
-        },
+        data: {'identifier': identifier.trim(), 'password': password},
+        options: _authRequestOptions,
       );
 
       if (response.data['success'] == true) {
         _user = UserModel.fromJson(response.data['data']);
 
-        await PreferenceService.setAuthToken(
-          _user!.token ?? '',
-        );
+        await PreferenceService.setAuthToken(_user!.token ?? '');
 
-        await PreferenceService.setUserData(
-          _user!.toJson(),
-        );
+        await PreferenceService.setUserData(_user!.toJson());
 
         _status = AuthStatus.authenticated;
         notifyListeners();
@@ -99,10 +126,7 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> rescueLogin(
-    String email,
-    String password,
-  ) async {
+  Future<bool> rescueLogin(String identifier, String password) async {
     _status = AuthStatus.authenticating;
     _errorMessage = null;
     notifyListeners();
@@ -110,22 +134,16 @@ class AuthProvider extends ChangeNotifier {
     try {
       final response = await _dioClient.instance.post(
         ApiEndpoints.rescueLogin,
-        data: {
-          'email': email,
-          'password': password,
-        },
+        data: {'identifier': identifier.trim(), 'password': password},
+        options: _authRequestOptions,
       );
 
       if (response.data['success'] == true) {
         _user = UserModel.fromJson(response.data['data']);
 
-        await PreferenceService.setAuthToken(
-          _user!.token ?? '',
-        );
+        await PreferenceService.setAuthToken(_user!.token ?? '');
 
-        await PreferenceService.setUserData(
-          _user!.toJson(),
-        );
+        await PreferenceService.setUserData(_user!.toJson());
 
         _status = AuthStatus.authenticated;
         notifyListeners();
@@ -155,6 +173,8 @@ class AuthProvider extends ChangeNotifier {
     required String email,
     required String phone,
     required String password,
+    String role = 'user',
+    String? accessCode,
   }) async {
     _status = AuthStatus.authenticating;
     _errorMessage = null;
@@ -168,20 +188,19 @@ class AuthProvider extends ChangeNotifier {
           'email': email,
           'phone': phone,
           'password': password,
-          // 'role' intentionally NOT sent — backend always assigns 'user' for public registration
+          'role': role,
+          if (accessCode != null && accessCode.isNotEmpty)
+            'accessCode': accessCode,
         },
+        options: _authRequestOptions,
       );
 
       if (response.data['success'] == true) {
         _user = UserModel.fromJson(response.data['data']);
 
-        await PreferenceService.setAuthToken(
-          _user!.token ?? '',
-        );
+        await PreferenceService.setAuthToken(_user!.token ?? '');
 
-        await PreferenceService.setUserData(
-          _user!.toJson(),
-        );
+        await PreferenceService.setUserData(_user!.toJson());
 
         _status = AuthStatus.authenticated;
         notifyListeners();
@@ -227,18 +246,15 @@ class AuthProvider extends ChangeNotifier {
           'password': password,
           'accessCode': accessCode,
         },
+        options: _authRequestOptions,
       );
 
       if (response.data['success'] == true) {
         _user = UserModel.fromJson(response.data['data']);
 
-        await PreferenceService.setAuthToken(
-          _user!.token ?? '',
-        );
+        await PreferenceService.setAuthToken(_user!.token ?? '');
 
-        await PreferenceService.setUserData(
-          _user!.toJson(),
-        );
+        await PreferenceService.setUserData(_user!.toJson());
 
         _status = AuthStatus.authenticated;
         notifyListeners();
@@ -246,7 +262,8 @@ class AuthProvider extends ChangeNotifier {
         return true;
       }
 
-      _errorMessage = response.data['message']?.toString() ??
+      _errorMessage =
+          response.data['message']?.toString() ??
           'Rescue team registration failed';
 
       _status = AuthStatus.error;
@@ -263,16 +280,27 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> forgotPassword(String email) async {
+  Future<bool> forgotPassword(String identifier) async {
+    _errorMessage = null;
     try {
       final response = await _dioClient.instance.post(
         ApiEndpoints.forgotPassword,
-        data: {
-          'email': email,
-        },
+        data: {'identifier': identifier.trim()},
+        options: _authRequestOptions,
       );
 
-      return response.data['success'] == true;
+      if (response.statusCode == 202 &&
+          response.data is Map &&
+          response.data['requestReceived'] == true) {
+        return true;
+      }
+
+      _errorMessage = response.data is Map
+          ? response.data['message']?.toString() ??
+                'Failed to send instructions.'
+          : 'The server returned an invalid response.';
+      notifyListeners();
+      return false;
     } catch (e) {
       _errorMessage = _parseError(e);
       notifyListeners();
@@ -281,7 +309,40 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> resetPassword(String email, String resetCode, String newPassword) async {
+  Future<String?> verifyResetOtp(String identifier, String otp) async {
+    _errorMessage = null;
+    try {
+      final response = await _dioClient.instance.post(
+        ApiEndpoints.verifyResetOtp,
+        data: {'identifier': identifier.trim(), 'otp': otp.trim()},
+        options: _authRequestOptions,
+      );
+
+      if (response.data is Map && response.data['success'] == true) {
+        final data = response.data['data'];
+        if (data is Map && data['resetToken'] is String) {
+          return data['resetToken'] as String;
+        }
+      }
+
+      _errorMessage = response.data is Map
+          ? response.data['message']?.toString() ??
+                'The recovery code could not be verified.'
+          : 'The server returned an invalid response.';
+      notifyListeners();
+      return null;
+    } catch (e) {
+      _errorMessage = _parseError(e);
+      notifyListeners();
+      return null;
+    }
+  }
+
+  Future<bool> resetPassword(
+    String identifier,
+    String resetToken,
+    String newPassword,
+  ) async {
     _status = AuthStatus.authenticating;
     _errorMessage = null;
     notifyListeners();
@@ -290,10 +351,11 @@ class AuthProvider extends ChangeNotifier {
       final response = await _dioClient.instance.post(
         ApiEndpoints.resetPassword,
         data: {
-          'email': email,
-          'resetCode': resetCode,
+          'identifier': identifier.trim(),
+          'resetToken': resetToken,
           'newPassword': newPassword,
         },
+        options: _authRequestOptions,
       );
 
       if (response.data['success'] == true) {
@@ -302,7 +364,8 @@ class AuthProvider extends ChangeNotifier {
         return true;
       }
 
-      _errorMessage = response.data['message']?.toString() ?? 'Password reset failed';
+      _errorMessage =
+          response.data['message']?.toString() ?? 'Password reset failed';
       _status = AuthStatus.error;
       notifyListeners();
       return false;

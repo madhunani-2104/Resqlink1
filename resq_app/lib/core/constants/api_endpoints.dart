@@ -3,27 +3,12 @@ class ApiEndpoints {
   // BACKEND
   // ============================================================
 
-  // PC IP:
-  // 192.168.0.128
-  //
-  // Backend:
-  // http://192.168.0.128:5000
-  //
-  // API:
-  // http://192.168.0.128:5000/api
-  //
-  // IMPORTANT:
-  // Phone and PC must be connected to the same Wi-Fi.
-  //
-  // Backend should listen on:
-  // 0.0.0.0:5000
-  //
-  // NOT only:
-  // localhost:5000
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://resq-backend-zgnr.onrender.com/api',
+  );
 
-  static const String baseUrl = 'http://192.168.0.128:5000/api';
-
-  static const String webBaseUrl = 'http://192.168.0.128:5000/api';
+  static const String webBaseUrl = baseUrl;
 
   // ============================================================
   // AUTH
@@ -38,6 +23,8 @@ class ApiEndpoints {
   static const String rescueRegister = '/auth/rescue-register';
 
   static const String forgotPassword = '/auth/forgot-password';
+
+  static const String verifyResetOtp = '/auth/verify-reset-otp';
 
   static const String resetPassword = '/auth/reset-password';
 
@@ -62,6 +49,12 @@ class ApiEndpoints {
   static const String sos = '/sos';
 
   static const String activeSos = '/sos/active';
+
+  static const String rescueActivities = '/sos/activity';
+
+  static String incidentDraft(String id) => '/sos/$id/draft';
+
+  static String rescueFeedback(String id) => '/sos/$id/feedback';
 
   static String acknowledgeSos(String id) {
     return '/sos/$id/acknowledge';
@@ -108,4 +101,14 @@ class ApiEndpoints {
   static const String adminStats = '/admin/stats';
 
   static const String adminUsers = '/admin/users';
+
+  static const String adminDispatch = '/admin/dispatch';
+
+  static const String adminResponders = '/admin/responders';
+
+  static String assignDispatch(String id) => '/admin/dispatch/$id/assign';
+
+  static String dispatchStatus(String id) => '/admin/dispatch/$id/status';
+
+  static const String responderAvailability = '/admin/responder/availability';
 }

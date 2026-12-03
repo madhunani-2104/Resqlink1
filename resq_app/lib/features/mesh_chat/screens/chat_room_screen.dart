@@ -44,6 +44,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   bool _isRecording = false;
 
+  bool _isStartingRecording = false;
+
+  bool _stopRequested = false;
+
+  bool _isStoppingVoiceRecording = false;
+
   Duration _recordingDuration = Duration.zero;
 
   // ============================================================
@@ -71,14 +77,19 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   Future<void> _startVoiceRecording() async {
     debugPrint('CHAT MIC: _startVoiceRecording CALLED');
 
-    if (_isRecording) {
+    if (_isRecording || _isStartingRecording) {
       debugPrint('CHAT MIC: Already recording');
       return;
     }
 
+    _isStartingRecording = true;
+    _stopRequested = false;
+
     debugPrint('CHAT MIC: Calling VoiceRecordingService.startRecording()');
 
     final path = await VoiceRecordingService.startRecording();
+
+    _isStartingRecording = false;
 
     debugPrint('CHAT MIC: Recording path = $path');
 
@@ -93,6 +104,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         const SnackBar(content: Text('Microphone permission is required.')),
       );
 
+      return;
+    }
+
+    if (_stopRequested) {
+      await VoiceRecordingService.stopRecording();
+      _stopRequested = false;
       return;
     }
 
@@ -124,10 +141,22 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   Future<void> _stopVoiceRecording({bool send = true}) async {
     debugPrint('CHAT MIC: _stopVoiceRecording CALLED - send=$send');
 
+    if (_isStartingRecording) {
+      _stopRequested = true;
+      return;
+    }
+
     if (!_isRecording) {
       debugPrint('CHAT MIC: Not currently recording');
       return;
     }
+
+    if (_isStoppingVoiceRecording) {
+      debugPrint('CHAT MIC: Stop already in progress');
+      return;
+    }
+
+    _isStoppingVoiceRecording = true;
 
     _recordingTimer?.cancel();
     _recordingTimer = null;
@@ -144,6 +173,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     debugPrint('CHAT MIC: Recording stopped. path=$path');
 
     if (!mounted) {
+      _isStoppingVoiceRecording = false;
       return;
     }
 
@@ -161,6 +191,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       setState(() {
         _recordingDuration = Duration.zero;
       });
+
+      _isStoppingVoiceRecording = false;
 
       ScaffoldMessenger.of(
         context,
@@ -180,6 +212,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _recordingDuration = Duration.zero;
       });
 
+      _isStoppingVoiceRecording = false;
+
       return;
     }
 
@@ -196,6 +230,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       setState(() {
         _recordingDuration = Duration.zero;
       });
+
+      _isStoppingVoiceRecording = false;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please hold the microphone longer.')),
@@ -216,6 +252,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
 
     if (!mounted) {
+      _isStoppingVoiceRecording = false;
       return;
     }
 
@@ -225,6 +262,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       setState(() {
         _recordingDuration = Duration.zero;
       });
+
+      _isStoppingVoiceRecording = false;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not create voice message.')),
@@ -273,12 +312,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
 
     if (!mounted) {
+      _isStoppingVoiceRecording = false;
       return;
     }
 
     setState(() {
       _recordingDuration = Duration.zero;
     });
+
+    _isStoppingVoiceRecording = false;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -349,6 +391,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   Future<void> _sendFile() async {
     if (_isRecording) {
+      return;
+    }
+
+    if (FileAccessService.isWeb) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Web file attachments are deferred; chat messages remain available.',
+          ),
+        ),
+      );
       return;
     }
 
@@ -518,13 +571,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisSize: MainAxisSize.min,
           children: [
             const Icon(Icons.insert_drive_file_rounded, color: Colors.white),
             const SizedBox(width: 8),
-            Flexible(
+            Expanded(
               child: Text(
                 attachment.fileName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
@@ -673,7 +727,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.channelName),
+        title: Text(
+          widget.channelName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: isBroadcast
             ? null
             : [
@@ -773,7 +831,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                               const SizedBox(height: 5),
 
                               Row(
-                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   const Icon(
                                     Icons.cell_tower,
@@ -781,13 +838,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                     color: Colors.white54,
                                   ),
                                   const SizedBox(width: 4),
-                                  Text(
-                                    isMyMsg
-                                        ? '$status • Hops: ${msg.hopCount}'
-                                        : 'Hops: ${msg.hopCount}',
-                                    style: const TextStyle(
-                                      color: Colors.white54,
-                                      fontSize: 10,
+                                  Expanded(
+                                    child: Text(
+                                      isMyMsg
+                                          ? '$status • Hops: ${msg.hopCount}'
+                                          : 'Hops: ${msg.hopCount}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white54,
+                                        fontSize: 10,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -820,22 +881,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
 
-                  onLongPressStart: (_) {
-                    debugPrint('CHAT MIC UI: LONG PRESS START');
-
-                    _startVoiceRecording();
-                  },
-
-                  onLongPressEnd: (_) {
-                    debugPrint('CHAT MIC UI: LONG PRESS END');
-
-                    _stopVoiceRecording();
-                  },
-
-                  onLongPressCancel: () {
-                    debugPrint('CHAT MIC UI: LONG PRESS CANCEL');
-
-                    _stopVoiceRecording();
+                  onTap: () {
+                    if (_isRecording) {
+                      _stopVoiceRecording();
+                    } else {
+                      _startVoiceRecording();
+                    }
                   },
 
                   child: Container(

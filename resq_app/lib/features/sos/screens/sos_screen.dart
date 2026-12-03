@@ -109,9 +109,7 @@ class _SosScreenState extends State<SosScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Photo captured and attached to SOS.',
-          ),
+          content: Text('Photo captured and attached to SOS.'),
           backgroundColor: Colors.green,
         ),
       );
@@ -122,9 +120,7 @@ class _SosScreenState extends State<SosScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'Unable to capture photo: $e',
-          ),
+          content: Text('Unable to capture photo: $e'),
           backgroundColor: Colors.red,
         ),
       );
@@ -141,11 +137,8 @@ class _SosScreenState extends State<SosScreen> {
       _capturedPhotoBase64 = null;
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Photo removed.'),
-      ),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Photo removed.')));
   }
 
   // ============================================================
@@ -164,10 +157,7 @@ class _SosScreenState extends State<SosScreen> {
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkSurface : Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppColors.headerBlue,
-          width: 2,
-        ),
+        border: Border.all(color: AppColors.headerBlue, width: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -208,9 +198,7 @@ class _SosScreenState extends State<SosScreen> {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: _takePhoto,
-                  icon: const Icon(
-                    Icons.camera_alt_rounded,
-                  ),
+                  icon: const Icon(Icons.camera_alt_rounded),
                   label: const Text('Retake'),
                 ),
               ),
@@ -218,9 +206,7 @@ class _SosScreenState extends State<SosScreen> {
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: _removePhoto,
-                  icon: const Icon(
-                    Icons.delete_outline_rounded,
-                  ),
+                  icon: const Icon(Icons.delete_outline_rounded),
                   label: const Text('Remove'),
                 ),
               ),
@@ -268,26 +254,19 @@ class _SosScreenState extends State<SosScreen> {
       _recordingDuration = Duration.zero;
     });
 
-    _recordingTimer = Timer.periodic(
-      const Duration(milliseconds: 250),
-      (_) {
-        if (!mounted || !_isRecordingVoice) {
-          return;
-        }
+    _recordingTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!mounted || !_isRecordingVoice) {
+        return;
+      }
 
-        setState(() {
-          _recordingDuration =
-              VoiceRecordingService.getCurrentRecordingDuration();
-        });
-      },
-    );
+      setState(() {
+        _recordingDuration =
+            VoiceRecordingService.getCurrentRecordingDuration();
+      });
+    });
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Recording... tap again to stop.',
-        ),
-      ),
+      const SnackBar(content: Text('Recording... tap again to stop.')),
     );
   }
 
@@ -322,9 +301,7 @@ class _SosScreenState extends State<SosScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Voice recording could not be saved.',
-          ),
+          content: Text('Voice recording could not be saved.'),
           backgroundColor: Colors.red,
         ),
       );
@@ -332,9 +309,7 @@ class _SosScreenState extends State<SosScreen> {
       return;
     }
 
-    final base64Audio = await VoiceRecordingService.readRecordingBase64(
-      path,
-    );
+    final base64Audio = await VoiceRecordingService.readRecordingBase64(path);
 
     if (!mounted) {
       return;
@@ -349,9 +324,7 @@ class _SosScreenState extends State<SosScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Voice recording is empty.',
-          ),
+          content: Text('Voice recording is empty.'),
           backgroundColor: Colors.red,
         ),
       );
@@ -412,9 +385,7 @@ class _SosScreenState extends State<SosScreen> {
     final text = _messageController.text.trim();
 
     if (text.isNotEmpty) {
-      parts.add(
-        'SOS_MESSAGE:$text',
-      );
+      parts.add('SOS_MESSAGE:$text');
     }
 
     // ----------------------------------------------------------
@@ -432,15 +403,9 @@ class _SosScreenState extends State<SosScreen> {
         'audio': _voiceRecordingBase64,
       };
 
-      final encodedVoice = base64Encode(
-        utf8.encode(
-          jsonEncode(voiceData),
-        ),
-      );
+      final encodedVoice = base64Encode(utf8.encode(jsonEncode(voiceData)));
 
-      parts.add(
-        'SOS_VOICE_BASE64:$encodedVoice',
-      );
+      parts.add('SOS_VOICE_BASE64:$encodedVoice');
     }
 
     // ----------------------------------------------------------
@@ -455,15 +420,9 @@ class _SosScreenState extends State<SosScreen> {
         'image': _capturedPhotoBase64,
       };
 
-      final encodedPhoto = base64Encode(
-        utf8.encode(
-          jsonEncode(photoData),
-        ),
-      );
+      final encodedPhoto = base64Encode(utf8.encode(jsonEncode(photoData)));
 
-      parts.add(
-        'SOS_PHOTO_BASE64:$encodedPhoto',
-      );
+      parts.add('SOS_PHOTO_BASE64:$encodedPhoto');
     }
 
     // ----------------------------------------------------------
@@ -482,29 +441,18 @@ class _SosScreenState extends State<SosScreen> {
       return;
     }
 
-    final authProvider = Provider.of<AuthProvider>(
-      context,
-      listen: false,
-    );
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
 
-    final meshProvider = Provider.of<MeshChatProvider>(
-      context,
-      listen: false,
-    );
+    final meshProvider = Provider.of<MeshChatProvider>(context, listen: false);
 
-    final sosProvider = Provider.of<SosProvider>(
-      context,
-      listen: false,
-    );
+    final sosProvider = Provider.of<SosProvider>(context, listen: false);
 
     final user = authProvider.user;
 
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'User information is not available.',
-          ),
+          content: Text('User information is not available.'),
           backgroundColor: Colors.red,
         ),
       );
@@ -523,9 +471,7 @@ class _SosScreenState extends State<SosScreen> {
 
       final notes = await _prepareSosNotes();
 
-      debugPrint(
-        'SOS NOTES LENGTH: ${notes.length}',
-      );
+      debugPrint('SOS NOTES LENGTH: ${notes.length}');
 
       debugPrint(
         'SOS HAS VOICE: '
@@ -557,9 +503,10 @@ class _SosScreenState extends State<SosScreen> {
 
       if (sos != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'SOS Alert Broadcasted to Mesh Network!',
+              sosProvider.lastSosDeliveryMessage ??
+                  'SOS recorded locally; delivery was not confirmed.',
             ),
             backgroundColor: AppColors.primary,
             duration: Duration(seconds: 4),
@@ -600,9 +547,7 @@ class _SosScreenState extends State<SosScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'SOS could not be sent: $e',
-          ),
+          content: Text('SOS could not be sent: $e'),
           backgroundColor: Colors.red,
           duration: const Duration(seconds: 5),
         ),
@@ -627,8 +572,9 @@ class _SosScreenState extends State<SosScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor:
-          isDark ? AppColors.darkBackground : AppColors.lightBackground,
+      backgroundColor: isDark
+          ? AppColors.darkBackground
+          : AppColors.lightBackground,
       appBar: AppBar(
         backgroundColor: AppColors.primary,
         elevation: 0,
@@ -644,10 +590,7 @@ class _SosScreenState extends State<SosScreen> {
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 24,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         child: Column(
           children: [
             // ==================================================
@@ -658,9 +601,7 @@ class _SosScreenState extends State<SosScreen> {
               child: GestureDetector(
                 onTap: _isSendingSos ? null : _sendSos,
                 child: AnimatedContainer(
-                  duration: const Duration(
-                    milliseconds: 300,
-                  ),
+                  duration: const Duration(milliseconds: 300),
                   width: 200,
                   height: 200,
                   decoration: BoxDecoration(
@@ -668,9 +609,7 @@ class _SosScreenState extends State<SosScreen> {
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.primary.withOpacity(
-                          0.4,
-                        ),
+                        color: AppColors.primary.withOpacity(0.4),
                         blurRadius: 36,
                         spreadRadius: 8,
                       ),
@@ -689,9 +628,7 @@ class _SosScreenState extends State<SosScreen> {
                                   strokeWidth: 4,
                                 ),
                               ),
-                              SizedBox(
-                                height: 12,
-                              ),
+                              SizedBox(height: 12),
                               Text(
                                 'SENDING...',
                                 style: TextStyle(
@@ -714,9 +651,7 @@ class _SosScreenState extends State<SosScreen> {
                                   letterSpacing: 2,
                                 ),
                               ),
-                              SizedBox(
-                                height: 4,
-                              ),
+                              SizedBox(height: 4),
                               Text(
                                 'TAP TO SEND',
                                 style: TextStyle(
@@ -738,7 +673,6 @@ class _SosScreenState extends State<SosScreen> {
             // ==================================================
             // SEVERITY
             // ==================================================
-
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
@@ -790,7 +724,6 @@ class _SosScreenState extends State<SosScreen> {
             // ==================================================
             // VOICE + CAMERA
             // ==================================================
-
             Row(
               children: [
                 // VOICE
@@ -801,17 +734,13 @@ class _SosScreenState extends State<SosScreen> {
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: isDark ? AppColors.darkSurface : Colors.white,
-                        borderRadius: BorderRadius.circular(
-                          16,
-                        ),
+                        borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: _isRecordingVoice
                               ? AppColors.headerBlue
                               : (isDark
-                                  ? Colors.white12
-                                  : const Color(
-                                      0xFFE2E8F0,
-                                    )),
+                                    ? Colors.white12
+                                    : const Color(0xFFE2E8F0)),
                           width: _isRecordingVoice ? 2 : 1,
                         ),
                       ),
@@ -824,9 +753,7 @@ class _SosScreenState extends State<SosScreen> {
                             color: AppColors.headerBlue,
                             size: 26,
                           ),
-                          const SizedBox(
-                            width: 10,
-                          ),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -836,19 +763,18 @@ class _SosScreenState extends State<SosScreen> {
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.bold,
-                                    color:
-                                        isDark ? Colors.white : Colors.black87,
+                                    color: isDark
+                                        ? Colors.white
+                                        : Colors.black87,
                                   ),
                                 ),
-                                const SizedBox(
-                                  height: 2,
-                                ),
+                                const SizedBox(height: 2),
                                 Text(
                                   _isRecordingVoice
                                       ? 'Recording ${_formatDuration(_recordingDuration)}'
                                       : (_voiceRecordingBase64 == null
-                                          ? 'Tap to record'
-                                          : 'Audio Attached'),
+                                            ? 'Tap to record'
+                                            : 'Audio Attached'),
                                   style: TextStyle(
                                     fontSize: 11,
                                     color: isDark
@@ -875,17 +801,13 @@ class _SosScreenState extends State<SosScreen> {
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: isDark ? AppColors.darkSurface : Colors.white,
-                        borderRadius: BorderRadius.circular(
-                          16,
-                        ),
+                        borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: _capturedPhotoBase64 != null
                               ? AppColors.headerBlue
                               : (isDark
-                                  ? Colors.white12
-                                  : const Color(
-                                      0xFFE2E8F0,
-                                    )),
+                                    ? Colors.white12
+                                    : const Color(0xFFE2E8F0)),
                           width: _capturedPhotoBase64 != null ? 2 : 1,
                         ),
                       ),
@@ -898,9 +820,7 @@ class _SosScreenState extends State<SosScreen> {
                             color: AppColors.headerBlue,
                             size: 26,
                           ),
-                          const SizedBox(
-                            width: 10,
-                          ),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -910,13 +830,12 @@ class _SosScreenState extends State<SosScreen> {
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.bold,
-                                    color:
-                                        isDark ? Colors.white : Colors.black87,
+                                    color: isDark
+                                        ? Colors.white
+                                        : Colors.black87,
                                   ),
                                 ),
-                                const SizedBox(
-                                  height: 2,
-                                ),
+                                const SizedBox(height: 2),
                                 Text(
                                   _capturedPhoto != null
                                       ? 'Photo Captured'
@@ -940,41 +859,27 @@ class _SosScreenState extends State<SosScreen> {
             ),
 
             // PHOTO PREVIEW
-            _buildPhotoPreview(
-              isDark,
-            ),
+            _buildPhotoPreview(isDark),
 
             const SizedBox(height: 20),
 
             // ==================================================
             // MESSAGE
             // ==================================================
-
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 8,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
                 color: isDark ? AppColors.darkSurface : Colors.white,
-                borderRadius: BorderRadius.circular(
-                  16,
-                ),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: isDark
-                      ? Colors.white12
-                      : const Color(
-                          0xFFE2E8F0,
-                        ),
+                  color: isDark ? Colors.white12 : const Color(0xFFE2E8F0),
                 ),
               ),
               child: TextField(
                 controller: _messageController,
                 maxLines: 3,
                 enabled: !_isSendingSos,
-                style: TextStyle(
-                  color: isDark ? Colors.white : Colors.black87,
-                ),
+                style: TextStyle(color: isDark ? Colors.white : Colors.black87),
                 decoration: InputDecoration(
                   hintText: 'Additional Message (Optional)',
                   hintStyle: TextStyle(
@@ -992,23 +897,18 @@ class _SosScreenState extends State<SosScreen> {
             // ==================================================
             // SEND SOS
             // ==================================================
-
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
-                  disabledBackgroundColor: AppColors.primary.withOpacity(
-                    0.5,
-                  ),
+                  disabledBackgroundColor: AppColors.primary.withOpacity(0.5),
                   padding: const EdgeInsets.symmetric(
                     vertical: 14,
                     horizontal: 20,
                   ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(
-                      16,
-                    ),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                 ),
                 onPressed: _isSendingSos ? null : _sendSos,
@@ -1024,9 +924,7 @@ class _SosScreenState extends State<SosScreen> {
                               strokeWidth: 2.5,
                             ),
                           ),
-                          SizedBox(
-                            width: 12,
-                          ),
+                          SizedBox(width: 12),
                           Text(
                             'Sending SOS...',
                             style: TextStyle(
@@ -1045,9 +943,7 @@ class _SosScreenState extends State<SosScreen> {
                             color: Colors.white,
                             size: 22,
                           ),
-                          SizedBox(
-                            width: 10,
-                          ),
+                          SizedBox(width: 10),
                           Column(
                             children: [
                               Text(
@@ -1077,33 +973,19 @@ class _SosScreenState extends State<SosScreen> {
             // ==================================================
             // SOS STATUS
             // ==================================================
-
             if (sosProvider.isSosActive)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(
-                  14,
-                ),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: Colors.red.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(
-                    14,
-                  ),
-                  border: Border.all(
-                    color: Colors.red.withOpacity(
-                      0.3,
-                    ),
-                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.red.withOpacity(0.3)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
-                      Icons.warning_rounded,
-                      color: Colors.red,
-                    ),
-                    const SizedBox(
-                      width: 10,
-                    ),
+                    const Icon(Icons.warning_rounded, color: Colors.red),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'An SOS alert is currently active.',
@@ -1144,39 +1026,23 @@ class _SosScreenState extends State<SosScreen> {
                 });
               },
         child: Container(
-          padding: const EdgeInsets.symmetric(
-            vertical: 14,
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
             color: isDark ? AppColors.darkSurface : Colors.white,
-            borderRadius: BorderRadius.circular(
-              16,
-            ),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: isSelected
                   ? (label == 'Medium'
-                      ? const Color(
-                          0xFFD97706,
-                        )
-                      : AppColors.primary)
-                  : (isDark
-                      ? Colors.white12
-                      : const Color(
-                          0xFFE2E8F0,
-                        )),
+                        ? const Color(0xFFD97706)
+                        : AppColors.primary)
+                  : (isDark ? Colors.white12 : const Color(0xFFE2E8F0)),
               width: isSelected ? 2 : 1,
             ),
           ),
           child: Column(
             children: [
-              Icon(
-                icon,
-                color: iconColor,
-                size: 24,
-              ),
-              const SizedBox(
-                height: 6,
-              ),
+              Icon(icon, color: iconColor, size: 24),
+              const SizedBox(height: 6),
               Text(
                 label,
                 style: TextStyle(

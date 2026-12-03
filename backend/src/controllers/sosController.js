@@ -1,7 +1,10 @@
 const SosAlert = require('../models/SosAlert');
 const User = require('../models/User');
 const HelpReward = require('../models/HelpReward');
+const RescueFeedback = require('../models/RescueFeedback');
 const { predictEmergencyRisk } = require('../utils/riskPredictor');
+const { isValidCoordinatePair } = require('../utils/locationUtils');
+const { notifySosRecipients } = require('../services/sosNotificationService');
 
 const findSosAlertByParam = async (idOrSosId) => {
   const query = idOrSosId.match(/^[0-9a-fA-F]{24}$/)
@@ -16,6 +19,108 @@ const findSosAlertByParam = async (idOrSosId) => {
       };
 
   return SosAlert.findOne(query);
+};
+
+const getEvidenceReferences = (notes) => {
+  if (typeof notes !== 'string' || notes.trim().length === 0) return [];
+
+  return notes
+    .split('\n')
+    .filter((line) => line.startsWith('SOS_PHOTO_BASE64:') || line.startsWith('SOS_VOICE_BASE64:'))
+    .map((line) => {
+      const type = line.startsWith('SOS_PHOTO_BASE64:') ? 'photo' : 'voice';
+      const encoded = line.substring(line.indexOf(':') + 1);
+      try {
+        const payload = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'));
+        return {
+          type,
+          fileName: payload.fileName || 'Not provided',
+          mimeType: payload.mimeType || 'Not provided',
+          available: true,
+        };
+      } catch (_) {
+        return {
+          type,
+          fileName: 'Attachment payload present but unreadable',
+          mimeType: 'Not provided',
+          available: false,
+        };
+      }
+    });
+};
+
+const getIncidentDraft = async (req, res, next) => {
+  try {
+    const alert = await findSosAlertByParam(req.params.id);
+    if (!alert) {
+      return res.status(404).json({
+        success: false,
+        message: 'SOS Alert not found',
+      });
+    }
+
+    await alert.populate([
+      { path: 'assignedResponder', select: 'name phone role' },
+      { path: 'respondedBy', select: 'name phone role' },
+    ]);
+
+    const details = typeof alert.notes === 'string'
+      ? alert.notes
+          .split('\n')
+          .filter((line) => !line.startsWith('SOS_PHOTO_BASE64:') && !line.startsWith('SOS_VOICE_BASE64:'))
+          .join('\n')
+          .replace(/^SOS_MESSAGE:/, '')
+          .trim()
+      : '';
+
+    return res.json({
+      success: true,
+      data: {
+        title: 'FIR / Emergency Incident Draft',
+        documentStatus: 'DRAFT',
+        legalStatus: 'Not filed, registered, submitted to police, or accepted',
+        generatedAt: new Date(),
+        incident: {
+          databaseId: alert._id,
+          sosId: alert.sosId,
+          emergencyType: 'SOS',
+          emergencyDetails: details || 'Not provided',
+          victim: {
+            id: alert.userId,
+            name: alert.userName || 'Not provided',
+            phone: alert.userPhone || 'Not provided',
+            medicalInfo: alert.medicalInfoSummary || 'Not provided',
+          },
+          location: alert.location || 'Not provided',
+          createdAt: alert.createdAt,
+          updatedAt: alert.updatedAt,
+          severity: alert.severity || 'Not provided',
+          hazard: {
+            riskLevel: alert.riskLevel || 'Not provided',
+            riskScore: alert.riskScore ?? 'Not provided',
+            riskReason: alert.riskReason || 'Not provided',
+            riskPredictedAt: alert.riskPredictedAt || 'Not provided',
+          },
+          evidence: getEvidenceReferences(alert.notes),
+          rescue: {
+            status: alert.status || 'Not provided',
+            assignedResponder: alert.assignedResponder || 'Not provided',
+            respondedBy: alert.respondedBy || 'Not provided',
+            assignedAt: alert.assignedAt || 'Not provided',
+            acknowledgedAt: alert.acknowledgedAt || 'Not provided',
+            resolvedAt: alert.resolvedAt || 'Not provided',
+          },
+          mesh: {
+            isRelayed: alert.isMeshRelayed,
+            relayHops: alert.relayHops,
+            relayNodes: alert.meshRelayNodes,
+          },
+        },
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
 };
 
 // ============================================================
@@ -53,24 +158,19 @@ const createSosAlert = async (req, res, next) => {
     // Validate GPS
     // ----------------------------------------------------------
 
-    const hasValidCoordinate = (
-      value,
-      min,
-      max,
-    ) =>
-      typeof value === 'number' &&
-      Number.isFinite(value) &&
-      value >= min &&
-      value <= max;
+    const hasLatitude = latitude !== undefined && latitude !== null;
+    const hasLongitude = longitude !== undefined && longitude !== null;
+    const locationAvailable = hasLatitude && hasLongitude &&
+      isValidCoordinatePair(latitude, longitude);
 
     if (
-      !hasValidCoordinate(latitude, -90, 90) ||
-      !hasValidCoordinate(longitude, -180, 180)
+      hasLatitude !== hasLongitude ||
+      (hasLatitude && !locationAvailable)
     ) {
       return res.status(400).json({
         success: false,
         message:
-          'A valid current GPS latitude and longitude are required for SOS.',
+          'GPS coordinates must include a valid latitude and longitude.',
       });
     }
 
@@ -159,12 +259,12 @@ const createSosAlert = async (req, res, next) => {
       },
 
       location: {
-        latitude,
-        longitude,
+        ...(locationAvailable ? { latitude, longitude } : {}),
         altitude: normalizedAltitude,
         accuracy: normalizedAccuracy,
         address: address || '',
       },
+      locationAvailable,
 
       batteryLevel:
         typeof batteryLevel === 'number'
@@ -203,13 +303,14 @@ const createSosAlert = async (req, res, next) => {
     // Update user location
     // ----------------------------------------------------------
 
-    user.lastLocation = {
-      latitude,
-      longitude,
-      updatedAt: new Date(),
-    };
-
-    await user.save();
+    if (locationAvailable) {
+      user.lastLocation = {
+        latitude,
+        longitude,
+        updatedAt: new Date(),
+      };
+      await user.save();
+    }
 
     // ----------------------------------------------------------
     // Socket.IO
@@ -268,6 +369,16 @@ const createSosAlert = async (req, res, next) => {
       }
     }
 
+    const rescueUsers = await User.find({
+      role: { $in: ['rescue_team', 'admin'] },
+      isActive: true,
+    }).select('email phone role availabilityStatus');
+    const notifications = await notifySosRecipients({
+      alert: sosAlert,
+      user,
+      rescueUsers,
+    });
+
     // ----------------------------------------------------------
     // Response
     // ----------------------------------------------------------
@@ -275,6 +386,7 @@ const createSosAlert = async (req, res, next) => {
     return res.status(201).json({
       success: true,
       data: sosAlert,
+      notifications,
     });
   } catch (error) {
     next(error);
@@ -297,6 +409,8 @@ const getActiveSosAlerts = async (
         status: {
           $in: [
             'ACTIVE',
+              'PENDING',
+              'ASSIGNED',
             'ACKNOWLEDGED',
           ],
         },
@@ -340,6 +454,22 @@ const acknowledgeSosAlert = async (
       return res.status(404).json({
         success: false,
         message: 'SOS Alert not found',
+      });
+    }
+
+    if (!['PENDING', 'ASSIGNED', 'ACTIVE'].includes(alert.status)) {
+      return res.status(409).json({
+        success: false,
+        message: `Cannot acknowledge SOS in ${alert.status} state`,
+      });
+    }
+
+    if (alert.assignedResponder &&
+        alert.assignedResponder.toString() !== req.user._id.toString() &&
+        req.user.role === 'rescue_team') {
+      return res.status(403).json({
+        success: false,
+        message: 'SOS is assigned to another responder',
       });
     }
 
@@ -400,6 +530,13 @@ const resolveSosAlert = async (
       });
     }
 
+    if (!['PENDING', 'ACKNOWLEDGED', 'ASSIGNED', 'ACTIVE'].includes(alert.status)) {
+      return res.status(409).json({
+        success: false,
+        message: `Cannot resolve SOS in ${alert.status} state`,
+      });
+    }
+
     // ----------------------------------------------------------
     // Assign helper if nobody acknowledged yet
     // ----------------------------------------------------------
@@ -434,7 +571,7 @@ const resolveSosAlert = async (
     const wasAlreadyRescued =
       alert.status === 'RESCUED';
 
-    alert.status = 'RESCUED';
+    alert.status = 'RESOLVED';
 
     alert.resolvedAt =
       alert.resolvedAt ||
@@ -650,10 +787,141 @@ const cancelSosAlert = async (
   }
 };
 
+const getRescueActivities = async (req, res, next) => {
+  try {
+    const canViewAllActivities = req.user.role === 'admin';
+    const rewards = await HelpReward.find(
+      canViewAllActivities ? {} : { helperId: req.user._id },
+    )
+      .populate('helperId', 'name role')
+      .populate('sosId')
+      .sort({ rewardedAt: -1 });
+    const victimAlerts = await SosAlert.find({
+      userId: req.user._id,
+      status: { $in: ['RESOLVED', 'RESCUED'] },
+    })
+      .populate('respondedBy', 'name role')
+      .populate('assignedResponder', 'name role')
+      .sort({ resolvedAt: -1, updatedAt: -1 });
+    const feedbacks = await RescueFeedback.find(
+      canViewAllActivities
+        ? {}
+        : { $or: [{ victimId: req.user._id }, { responderId: req.user._id }] },
+    );
+    const feedbackBySosId = new Map(
+      feedbacks.map((feedback) => [feedback.sosId.toString(), feedback]),
+    );
+
+    const toFeedback = (feedback) => feedback
+      ? {
+          id: feedback._id,
+          rating: feedback.rating,
+          text: feedback.text,
+          submittedAt: feedback.createdAt,
+        }
+      : null;
+    const toActivity = ({ alert, rescuer, points, viewerRole, id }) => ({
+      id,
+      sosId: alert._id,
+      viewerRole,
+      rescuer,
+      emergencyType: 'SOS',
+      identifiedBy: alert.riskReason || `Severity ${alert.severity}`,
+      actionsTaken: 'SOS acknowledged and resolved',
+      outcome: alert.status,
+      victim: { id: alert.userId, name: alert.userName },
+      location: alert.location,
+      hazard: {
+        severity: alert.severity,
+        riskLevel: alert.riskLevel,
+        riskScore: alert.riskScore,
+      },
+      completedAt: alert.resolvedAt || alert.updatedAt,
+      feedback: toFeedback(feedbackBySosId.get(alert._id.toString())),
+      points,
+    });
+
+    const responderActivities = rewards
+      .filter((reward) => reward.sosId)
+      .map((reward) => toActivity({
+        alert: reward.sosId,
+        rescuer: reward.helperId,
+        points: reward.points,
+        viewerRole: canViewAllActivities ? 'admin' : 'responder',
+        id: reward._id,
+      }));
+    const victimActivities = victimAlerts.map((alert) => toActivity({
+      alert,
+      rescuer: alert.respondedBy || alert.assignedResponder || null,
+      points: 0,
+      viewerRole: 'victim',
+      id: alert._id,
+    }));
+
+    res.json({
+      success: true,
+      data: req.user.role === 'rescue_team' || req.user.role === 'admin'
+        ? responderActivities
+        : victimActivities,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const submitRescueFeedback = async (req, res, next) => {
+  try {
+    const rating = Number(req.body.rating);
+    const text = typeof req.body.text === 'string' ? req.body.text.trim() : '';
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ success: false, message: 'Rating must be an integer from 1 to 5' });
+    }
+    if (text.length > 2000) {
+      return res.status(400).json({ success: false, message: 'Feedback must be 2000 characters or fewer' });
+    }
+
+    const alert = await findSosAlertByParam(req.params.id);
+    if (!alert ||
+        alert.userId.toString() !== req.user._id.toString() ||
+        !['RESOLVED', 'RESCUED'].includes(alert.status)) {
+      return res.status(404).json({ success: false, message: 'Completed rescue for this victim was not found' });
+    }
+    const responderId = alert.respondedBy || alert.assignedResponder;
+    if (!responderId) {
+      return res.status(409).json({ success: false, message: 'This rescue has no assigned responder' });
+    }
+
+    const feedback = await RescueFeedback.create({
+      sosId: alert._id,
+      victimId: req.user._id,
+      responderId,
+      rating,
+      text,
+    });
+    res.status(201).json({
+      success: true,
+      data: {
+        id: feedback._id,
+        rating: feedback.rating,
+        text: feedback.text,
+        submittedAt: feedback.createdAt,
+      },
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({ success: false, message: 'Feedback has already been submitted for this rescue' });
+    }
+    next(error);
+  }
+};
+
 module.exports = {
   createSosAlert,
   getActiveSosAlerts,
+  getIncidentDraft,
   acknowledgeSosAlert,
   resolveSosAlert,
   cancelSosAlert,
+  getRescueActivities,
+  submitRescueFeedback,
 };

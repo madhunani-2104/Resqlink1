@@ -5,7 +5,7 @@ class AppConstants {
   // APPLICATION
   // ============================================================
 
-  static const String appName = 'ResQ';
+  static const String appName = 'ResQ Link';
 
   // ============================================================
   // METHOD CHANNELS
@@ -20,7 +20,7 @@ class AppConstants {
   static const String channelWifiDirect = 'resq_app/wifi_direct';
 
   // ============================================================
-  // SHARED PREFERENCES KEYS
+  // PERSISTED SETTINGS AND SECURE STORAGE KEYS
   // ============================================================
 
   static const String keyAuthToken = 'auth_token';
@@ -28,14 +28,6 @@ class AppConstants {
   static const String keyUserData = 'user_data';
 
   static const String keyIsDarkMode = 'is_dark_mode';
-
-  // ============================================================
-  // NETWORK
-  // ============================================================
-
-  static const String apiBaseUrl = 'http://192.168.0.128:5000/api';
-
-  static const String webBaseUrl = 'http://192.168.0.128:5000/api';
 
   // ============================================================
   // TIMEOUTS

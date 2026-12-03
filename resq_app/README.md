@@ -1,4 +1,4 @@
-# resq_app
+# resq_link
 
 A new Flutter project.
 

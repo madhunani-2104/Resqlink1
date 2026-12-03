@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "ResQ Emergency System Backend API & Socket.IO server",
   "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",

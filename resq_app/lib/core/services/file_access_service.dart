@@ -1,6 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'web_file_download_stub.dart'
+    if (dart.library.js_interop) 'web_file_download_web.dart'
+    as web_download;
+
 import '../constants/app_constants.dart';
 import '../utils/logger.dart';
 
@@ -22,6 +26,8 @@ class FileAccessService {
   static const MethodChannel _channel = MethodChannel(
     AppConstants.channelFileAccess,
   );
+
+  static bool get isWeb => kIsWeb;
 
   // ============================================================
   // PICK FILE
@@ -122,5 +128,37 @@ class FileAccessService {
 
       return false;
     }
+  }
+
+  static Future<bool> saveTextFile({
+    required String fileName,
+    required String content,
+  }) async {
+    if (fileName.trim().isEmpty || content.isEmpty) {
+      return false;
+    }
+
+    try {
+      if (kIsWeb) {
+        return web_download.saveTextFile(fileName: fileName, content: content);
+      }
+      final result = await _channel.invokeMethod<dynamic>(
+        'saveFile',
+        <String, dynamic>{'fileName': fileName, 'content': content},
+      );
+      return result == true;
+    } on PlatformException catch (e) {
+      AppLogger.warning('File save failed: ${e.message}', 'FileAccessService');
+      return false;
+    } catch (e) {
+      AppLogger.warning('File save failed: $e', 'FileAccessService');
+      return false;
+    }
+  }
+
+  static String exportSuccessMessage(String description) {
+    return kIsWeb
+        ? 'Browser download requested for $description. Check your Downloads.'
+        : '$description saved successfully.';
   }
 }

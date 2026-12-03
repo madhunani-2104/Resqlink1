@@ -10,6 +10,18 @@ class EmergencyContactNotificationService {
     AppConstants.channelEmergencyContacts,
   );
 
+  static String? _normalizeIndianPhone(String value) {
+    final compact = value.trim().replaceAll(RegExp(r'[\s().-]'), '');
+    final nationalNumber = compact.startsWith('+91')
+        ? compact.substring(3)
+        : compact.startsWith('0091')
+        ? compact.substring(4)
+        : compact;
+    return RegExp(r'^[6-9]\d{9}$').hasMatch(nationalNumber)
+        ? '+91$nationalNumber'
+        : null;
+  }
+
   // ============================================================
   // GET DEVICE CONTACTS
   // ============================================================
@@ -92,9 +104,14 @@ class EmergencyContactNotificationService {
   static Future<bool> notifyContacts({
     required List<EmergencyContact> contacts,
     required String senderName,
-    required double latitude,
-    required double longitude,
+    required double? latitude,
+    required double? longitude,
     required String sosId,
+    bool locationAvailable = true,
+    required String severity,
+    String? riskLevel,
+    String emergencyDetails = '',
+    DateTime? timestamp,
   }) async {
     if (contacts.isEmpty) {
       AppLogger.warning(
@@ -105,23 +122,47 @@ class EmergencyContactNotificationService {
       return false;
     }
 
-    final message =
-        'ResQ SOS: $senderName needs help. '
-        'Last known location: '
-        '$latitude, $longitude. '
-        'Alert ID: $sosId';
+    final details = emergencyDetails.trim().isEmpty
+        ? 'Not provided'
+        : emergencyDetails.trim();
+    final message = [
+      'ResQ SOS ALERT',
+      'Victim: $senderName',
+      'Emergency type: SOS',
+      'Details: $details',
+      'Location: ${locationAvailable && latitude != null && longitude != null ? '$latitude, $longitude' : 'Unavailable'}',
+      'Time: ${(timestamp ?? DateTime.now()).toIso8601String()}',
+      'Severity: $severity',
+      'Risk: ${riskLevel ?? 'Not available'}',
+      'Alert ID: $sosId',
+    ].join('\n');
 
     if (kIsWeb) {
-      AppLogger.info(
-        'Emergency SMS simulated: $message',
+      AppLogger.warning(
+        'Emergency SMS is unavailable on web: $message',
         'EmergencyContactNotificationService',
       );
 
-      return true;
+      return false;
     }
 
     try {
-      final contactData = contacts.map((contact) => contact.toJson()).toList();
+      final contactData = contacts
+          .map((contact) {
+            final phone = _normalizeIndianPhone(contact.phone);
+            return phone == null
+                ? null
+                : <String, dynamic>{...contact.toJson(), 'phone': phone};
+          })
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      if (contactData.isEmpty) {
+        AppLogger.warning(
+          'No valid Indian mobile numbers are available for offline SMS.',
+          'EmergencyContactNotificationService',
+        );
+        return false;
+      }
 
       final result = await _channel.invokeMethod<bool>(
         'sendEmergencySms',

@@ -5,7 +5,8 @@ class Tables {
   static const String tableSafeZones = 'safe_zones';
   static const String tableShelters = 'shelters';
 
-  static const String createTableMessages = '''
+  static const String createTableMessages =
+      '''
     CREATE TABLE $tableMessages (
       packetId TEXT PRIMARY KEY,
       senderId TEXT NOT NULL,
@@ -23,14 +24,16 @@ class Tables {
     )
   ''';
 
-  static const String createTableSosAlerts = '''
+  static const String createTableSosAlerts =
+      '''
     CREATE TABLE $tableSosAlerts (
       sosId TEXT PRIMARY KEY,
       userId TEXT NOT NULL,
       userName TEXT NOT NULL,
       userPhone TEXT NOT NULL,
-      latitude REAL NOT NULL,
-      longitude REAL NOT NULL,
+      latitude REAL,
+      longitude REAL,
+      locationAvailable INTEGER NOT NULL DEFAULT 0,
       batteryLevel INTEGER DEFAULT 100,
       severity TEXT NOT NULL,
       riskLevel TEXT,
@@ -46,7 +49,8 @@ class Tables {
     )
   ''';
 
-  static const String createTableSyncQueue = '''
+  static const String createTableSyncQueue =
+      '''
     CREATE TABLE $tableSyncQueue (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       dataType TEXT NOT NULL,
@@ -56,7 +60,8 @@ class Tables {
     )
   ''';
 
-  static const String createTableSafeZones = '''
+  static const String createTableSafeZones =
+      '''
     CREATE TABLE $tableSafeZones (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -71,7 +76,8 @@ class Tables {
     )
   ''';
 
-  static const String createTableShelters = '''
+  static const String createTableShelters =
+      '''
     CREATE TABLE $tableShelters (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,

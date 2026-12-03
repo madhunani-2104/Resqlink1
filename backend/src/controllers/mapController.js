@@ -10,13 +10,27 @@ const getMapLayers = async (req, res, next) => {
   try {
     const safeZones = await SafeZone.find();
     const shelters = await Shelter.find();
-    const activeSos = await SosAlert.find({ status: { $in: ['ACTIVE', 'ACKNOWLEDGED'] } });
+    const canViewOperations = ['rescue_team', 'admin'].includes(req.user.role);
+    const activeSos = canViewOperations
+      ? await SosAlert.find({
+          status: { $in: ['ACTIVE', 'PENDING', 'ASSIGNED', 'ACKNOWLEDGED'] },
+          locationAvailable: true,
+          'location.latitude': { $gte: -90, $lte: 90 },
+          'location.longitude': { $gte: -180, $lte: 180 },
+          $nor: [{ 'location.latitude': 0, 'location.longitude': 0 }],
+        })
+          .select('sosId userName location locationAvailable severity status riskLevel riskScore createdAt')
+      : [];
     
-    // Responders active location
-    const responders = await User.find({
-      role: { $in: ['rescue_team', 'admin'] },
-      'lastLocation.latitude': { $ne: null },
-    }).select('name phone role lastLocation isOnline');
+    const responders = canViewOperations
+      ? await User.find({
+          role: { $in: ['rescue_team', 'admin'] },
+          isActive: true,
+          'lastLocation.latitude': { $gte: -90, $lte: 90 },
+          'lastLocation.longitude': { $gte: -180, $lte: 180 },
+          $nor: [{ 'lastLocation.latitude': 0, 'lastLocation.longitude': 0 }],
+        }).select('name role lastLocation isOnline')
+      : [];
 
     res.json({
       success: true,

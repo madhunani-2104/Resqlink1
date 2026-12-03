@@ -1,149 +1,131 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
+
+import 'package:socket_io_client/socket_io_client.dart' as IO;
 
 import '../constants/api_endpoints.dart';
 import 'preference_service.dart';
 import '../utils/logger.dart';
 
 class SosSocketService {
-  WebSocket? _socket;
+  IO.Socket? _socket;
   String? _authToken;
+  String? _role;
 
   final StreamController<Map<String, dynamic>> _newAlertController =
       StreamController<Map<String, dynamic>>.broadcast();
-
   final StreamController<Map<String, dynamic>> _statusController =
       StreamController<Map<String, dynamic>>.broadcast();
-
   final StreamController<Map<String, dynamic>> _emergencyController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _dispatchController =
       StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<Map<String, dynamic>> get onNewAlert => _newAlertController.stream;
-
   Stream<Map<String, dynamic>> get onStatusUpdated => _statusController.stream;
-
   Stream<Map<String, dynamic>> get onEmergencyAlert =>
       _emergencyController.stream;
+  Stream<Map<String, dynamic>> get onDispatchUpdated =>
+      _dispatchController.stream;
 
   Future<void> connect({required String role}) async {
-    if (_socket?.readyState == WebSocket.open) {
-      return;
-    }
-
-    try {
-      final socketUrl = ApiEndpoints.baseUrl
-          .replaceFirst('/api', '')
-          .replaceFirst('http://', 'ws://')
-          .replaceFirst('https://', 'wss://');
-
-      _authToken = await PreferenceService.getAuthToken();
-
-      _socket = await WebSocket.connect(
-        '$socketUrl/socket.io/?EIO=4&transport=websocket',
+    final token = await PreferenceService.getAuthToken();
+    if (token == null || token.trim().isEmpty) {
+      disconnect();
+      AppLogger.warning(
+        'SOS socket requires an authenticated session.',
+        'SosSocketService',
       );
-
-      _socket!.listen(
-        (message) {
-          _handleSocketMessage(message.toString(), role);
-        },
-        onError: (error) {
-          AppLogger.warning('SOS socket error: $error', 'SosSocketService');
-        },
-        onDone: () {
-          AppLogger.info('SOS socket disconnected', 'SosSocketService');
-        },
-        cancelOnError: false,
-      );
-    } catch (e) {
-      AppLogger.warning('Unable to connect SOS socket: $e', 'SosSocketService');
-    }
-  }
-
-  void _handleSocketMessage(String message, String role) {
-    // Engine.IO ping
-    if (message == '2') {
-      _socket?.add('3');
       return;
     }
+    if (_socket != null && _authToken == token && _role == role) return;
+    disconnect();
 
-    // Engine.IO open
-    if (message.startsWith('0')) {
-      _socket?.add('40');
-      return;
-    }
+    final apiUri = Uri.parse(ApiEndpoints.baseUrl);
+    final socketUrl = apiUri
+        .replace(path: '', query: null, fragment: null)
+        .toString();
+    final socket = IO.io(
+      socketUrl,
+      IO.OptionBuilder()
+          .setTransports(['websocket'])
+          .disableAutoConnect()
+          .enableReconnection()
+          .setReconnectionAttempts(10)
+          .build(),
+    );
+    _socket = socket;
+    _authToken = token;
+    _role = role;
 
-    // Socket.IO connected
-    if (message.startsWith('40')) {
+    socket.onConnect((_) {
       if (role == 'rescue_team') {
-        _emit('join_rescue_team');
+        socket.emit('join_rescue_team', token);
       } else if (role == 'admin') {
-        _emit('join_admin');
+        socket.emit('join_admin', token);
       } else if (role == 'user') {
-        _emit('join_user');
+        socket.emit('join_user', token);
       }
+    });
+    socket.onConnectError((error) {
+      AppLogger.warning(
+        'SOS socket connection failed: $error',
+        'SosSocketService',
+      );
+    });
+    socket.onError((error) {
+      AppLogger.warning('SOS socket error: $error', 'SosSocketService');
+    });
+    socket.onDisconnect((_) {
+      AppLogger.info('SOS socket disconnected', 'SosSocketService');
+    });
 
-      return;
-    }
-
-    // Ignore non-event packets.
-    if (!message.startsWith('42')) {
-      return;
-    }
-
-    try {
-      final payload = jsonDecode(message.substring(2));
-
-      if (payload is! List || payload.length < 2 || payload[1] is! Map) {
-        return;
-      }
-
-      final event = payload[0].toString();
-
-      final data = Map<String, dynamic>.from(payload[1] as Map);
-
-      switch (event) {
-        case 'new_sos_alert':
-          _newAlertController.add(data);
-          break;
-
-        case 'sos_emergency_alert':
-          _emergencyController.add(data);
-          break;
-
-        case 'sos_status_updated':
-          _statusController.add(data);
-          break;
-      }
-    } catch (e) {
-      AppLogger.warning('Invalid SOS socket payload: $e', 'SosSocketService');
-    }
+    socket.on(
+      'new_sos_alert',
+      (data) => _addPayload(_newAlertController, data),
+    );
+    socket.on(
+      'sos_emergency_alert',
+      (data) => _addPayload(_emergencyController, data),
+    );
+    socket.on(
+      'sos_status_updated',
+      (data) => _addPayload(_statusController, data),
+    );
+    socket.on(
+      'dispatch_updated',
+      (data) => _addPayload(_dispatchController, data),
+    );
+    socket.connect();
   }
 
-  void _emit(String event) {
-    final payload = jsonEncode([event, _authToken]);
-
-    _socket?.add('42$payload');
+  void _addPayload(
+    StreamController<Map<String, dynamic>> controller,
+    dynamic data,
+  ) {
+    if (data is! Map || controller.isClosed) return;
+    try {
+      controller.add(Map<String, dynamic>.from(data));
+    } catch (error) {
+      AppLogger.warning(
+        'Invalid SOS socket payload: $error',
+        'SosSocketService',
+      );
+    }
   }
 
   void disconnect() {
-    _socket?.close();
+    _socket?.disconnect();
+    _socket?.dispose();
     _socket = null;
+    _authToken = null;
+    _role = null;
   }
 
   void dispose() {
     disconnect();
-
-    if (!_newAlertController.isClosed) {
-      _newAlertController.close();
-    }
-
-    if (!_statusController.isClosed) {
-      _statusController.close();
-    }
-
-    if (!_emergencyController.isClosed) {
-      _emergencyController.close();
-    }
+    _newAlertController.close();
+    _statusController.close();
+    _emergencyController.close();
+    _dispatchController.close();
   }
 }

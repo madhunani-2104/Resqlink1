@@ -1,11 +1,19 @@
 import 'dart:convert';
 
-enum MeshPacketType {
-  chat,
-  sosBeacon,
-  locationUpdate,
-  ack,
-  nodeHeartbeat,
+enum MeshPacketType { chat, sosBeacon, locationUpdate, ack, nodeHeartbeat }
+
+bool _hasUsableCoordinates(double? latitude, double? longitude) {
+  if (latitude == null ||
+      longitude == null ||
+      !latitude.isFinite ||
+      !longitude.isFinite ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180) {
+    return false;
+  }
+  return latitude != 0 || longitude != 0;
 }
 
 class MeshPacket {
@@ -35,14 +43,18 @@ class MeshPacket {
     this.ttl = 7,
     this.hopCount = 0,
     List<String>? relayedBy,
-    this.latitude,
-    this.longitude,
+    double? latitude,
+    double? longitude,
     this.riskLevel,
     this.riskScore,
     this.riskReason,
     DateTime? timestampSent,
-  })  : relayedBy = relayedBy ?? [],
-        timestampSent = timestampSent ?? DateTime.now();
+  }) : latitude = _hasUsableCoordinates(latitude, longitude) ? latitude : null,
+       longitude = _hasUsableCoordinates(latitude, longitude)
+           ? longitude
+           : null,
+       relayedBy = relayedBy ?? [],
+       timestampSent = timestampSent ?? DateTime.now();
 
   /// Create packet from JSON Map
   factory MeshPacket.fromJson(Map<String, dynamic> json) {
@@ -55,9 +67,13 @@ class MeshPacket {
       packetType: _parseType(json['packetType']),
       ttl: json['ttl'] ?? 7,
       hopCount: json['hopCount'] ?? 0,
-      relayedBy: List<String>.from(json['relayedBy'] ?? []),
-      latitude: json['latitude'] != null ? (json['latitude'] as num).toDouble() : null,
-      longitude: json['longitude'] != null ? (json['longitude'] as num).toDouble() : null,
+      relayedBy: _parseRelayedBy(json['relayedBy']),
+      latitude: json['latitude'] is num
+          ? (json['latitude'] as num).toDouble()
+          : null,
+      longitude: json['longitude'] is num
+          ? (json['longitude'] as num).toDouble()
+          : null,
       riskLevel: json['riskLevel']?.toString(),
       riskScore: (json['riskScore'] as num?)?.toDouble(),
       riskReason: json['riskReason']?.toString(),
@@ -130,5 +146,23 @@ class MeshPacket {
     if (str.contains('ack')) return MeshPacketType.ack;
     if (str.contains('heartbeat')) return MeshPacketType.nodeHeartbeat;
     return MeshPacketType.chat;
+  }
+
+  static List<String> _parseRelayedBy(dynamic value) {
+    if (value is String) {
+      try {
+        final decoded = jsonDecode(value);
+        if (decoded is List) {
+          return List<String>.from(decoded);
+        }
+      } catch (_) {}
+      return value.isEmpty ? [] : [value];
+    }
+
+    if (value is List) {
+      return List<String>.from(value);
+    }
+
+    return [];
   }
 }

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:resq_app/core/utils/mesh_packet.dart';
+import 'package:resq_link/core/utils/mesh_packet.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

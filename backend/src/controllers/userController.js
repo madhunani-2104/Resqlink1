@@ -1,4 +1,6 @@
 const User = require('../models/User');
+const { normalizeIndianPhone } = require('../utils/phoneUtils');
+const { isValidCoordinatePair } = require('../utils/locationUtils');
 
 // @desc    Update user profile & medical info & emergency contacts
 // @route   PUT /api/user/profile
@@ -13,9 +15,29 @@ const updateProfile = async (req, res, next) => {
     const { name, phone, emergencyContacts, medicalInfo, avatar } = req.body;
 
     if (name) user.name = name;
-    if (phone) user.phone = phone;
+    if (phone !== undefined) {
+      const normalizedPhone = normalizeIndianPhone(phone);
+      if (!normalizedPhone) {
+        return res.status(400).json({ success: false, message: 'Enter a valid Indian mobile number.' });
+      }
+      user.phone = normalizedPhone;
+    }
     if (avatar) user.avatar = avatar;
-    if (emergencyContacts) user.emergencyContacts = emergencyContacts;
+    if (emergencyContacts !== undefined) {
+      if (!Array.isArray(emergencyContacts)) {
+        return res.status(400).json({ success: false, message: 'Emergency contacts must be a list.' });
+      }
+      const normalizedContacts = emergencyContacts.map((contact) => {
+        const normalizedPhone = normalizeIndianPhone(contact?.phone);
+        return normalizedPhone
+          ? { ...contact, phone: normalizedPhone }
+          : null;
+      });
+      if (normalizedContacts.some((contact) => contact === null)) {
+        return res.status(400).json({ success: false, message: 'Each emergency contact needs a valid Indian mobile number.' });
+      }
+      user.emergencyContacts = normalizedContacts;
+    }
     if (medicalInfo) user.medicalInfo = { ...user.medicalInfo, ...medicalInfo };
 
     await user.save();
@@ -46,8 +68,8 @@ const updateProfile = async (req, res, next) => {
 const updateLocation = async (req, res, next) => {
   try {
     const { latitude, longitude } = req.body;
-    if (latitude === undefined || longitude === undefined) {
-      return res.status(400).json({ success: false, message: 'Latitude and Longitude are required' });
+    if (!isValidCoordinatePair(latitude, longitude)) {
+      return res.status(400).json({ success: false, message: 'Valid latitude and longitude are required.' });
     }
 
     const user = await User.findByIdAndUpdate(

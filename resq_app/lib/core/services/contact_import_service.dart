@@ -12,9 +12,8 @@ class ContactImportService {
     }
 
     try {
-      final contacts = await FlutterContacts.getContacts(
-        withProperties: true,
-        withPhoto: false,
+      final contacts = await FlutterContacts.getAll(
+        properties: {ContactProperty.name, ContactProperty.phone},
       );
 
       return contacts.where((contact) {
@@ -32,7 +31,7 @@ class ContactImportService {
     final result = <Map<String, String>>[];
 
     for (final contact in contacts) {
-      String name = contact.displayName.trim();
+      String name = contact.displayName?.trim() ?? '';
 
       if (name.isEmpty) {
         name = 'Unknown Contact';

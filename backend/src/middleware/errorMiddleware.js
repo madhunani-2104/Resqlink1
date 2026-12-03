@@ -1,15 +1,31 @@
 const logger = require('../config/logger');
 
 const errorHandler = (err, req, res, next) => {
-  let statusCode = res.statusCode === 200 ? 500 : res.statusCode;
-  let message = err.message || 'Server Error';
+  const isMalformedJson = err.type === 'entity.parse.failed';
+  const statusCode = err.code === 11000
+    ? 409
+    : isMalformedJson
+    ? 400
+    : Number.isInteger(err.statusCode || err.status) && (err.statusCode || err.status) >= 400 && (err.statusCode || err.status) <= 599
+    ? err.statusCode || err.status
+    : res.statusCode === 200
+    ? 500
+    : res.statusCode;
+  const message = isMalformedJson
+    ? 'Malformed JSON request'
+    : err.code === 11000
+    ? 'A user with this email or phone number already exists.'
+    : statusCode === 403
+    ? 'Origin is not allowed by CORS'
+    : statusCode >= 500
+    ? 'Server error'
+    : err.message || 'Request failed';
 
   logger.error(`Error ${statusCode} - ${message} - ${req.originalUrl} - ${req.method}`);
 
   res.status(statusCode).json({
     success: false,
     message,
-    stack: process.env.NODE_ENV === 'production' ? null : err.stack,
   });
 };
 

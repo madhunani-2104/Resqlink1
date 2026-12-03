@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
@@ -31,6 +32,7 @@ class SosProvider extends ChangeNotifier {
   StreamSubscription<Map<String, dynamic>>? _newAlertSubscription;
   StreamSubscription<Map<String, dynamic>>? _statusSubscription;
   StreamSubscription<Map<String, dynamic>>? _emergencySubscription;
+  StreamSubscription<Map<String, dynamic>>? _dispatchSubscription;
 
   Timer? _rescueRefreshTimer;
 
@@ -41,6 +43,129 @@ class SosProvider extends ChangeNotifier {
   List<SosModel> get activeSosList => _activeSosList;
 
   bool get isLoading => _isLoading;
+
+  List<Map<String, dynamic>> _responders = [];
+
+  List<Map<String, dynamic>> get responders => List.unmodifiable(_responders);
+
+  bool? _lastEmergencyContactNotificationResult;
+  String? _lastSosDeliveryMessage;
+
+  bool? get lastEmergencyContactNotificationResult =>
+      _lastEmergencyContactNotificationResult;
+  String? get lastSosDeliveryMessage => _lastSosDeliveryMessage;
+
+  Future<Map<String, dynamic>?> fetchIncidentDraft(String sosId) async {
+    try {
+      final response = await _dioClient.instance.get(
+        ApiEndpoints.incidentDraft(sosId),
+      );
+      if (response.data['success'] == true && response.data['data'] is Map) {
+        return Map<String, dynamic>.from(response.data['data']);
+      }
+    } catch (e) {
+      AppLogger.warning('Failed to load incident draft: $e', 'SosProvider');
+    }
+    return null;
+  }
+
+  Future<void> fetchDispatchQueue() async {
+    try {
+      final response = await _dioClient.instance.get(
+        ApiEndpoints.adminDispatch,
+      );
+      if (response.data['success'] == true) {
+        _activeSosList = (response.data['data'] as List)
+            .map((item) => SosModel.fromJson(Map<String, dynamic>.from(item)))
+            .toList();
+        notifyListeners();
+      }
+    } catch (e) {
+      AppLogger.warning('Failed to load dispatch queue: $e', 'SosProvider');
+    }
+  }
+
+  Future<void> fetchResponders() async {
+    try {
+      final response = await _dioClient.instance.get(
+        ApiEndpoints.adminResponders,
+      );
+      if (response.data['success'] == true) {
+        _responders = (response.data['data'] as List)
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+        notifyListeners();
+      }
+    } catch (e) {
+      AppLogger.warning('Failed to load responders: $e', 'SosProvider');
+    }
+  }
+
+  Future<bool> assignResponder(String alertId, String responderId) async {
+    try {
+      final response = await _dioClient.instance.put(
+        ApiEndpoints.assignDispatch(alertId),
+        data: {'responderId': responderId},
+      );
+      if (response.data['success'] == true) {
+        final alert = SosModel.fromJson(
+          Map<String, dynamic>.from(response.data['data']),
+        );
+        _replaceAlert(alert);
+        await fetchResponders();
+        return true;
+      }
+    } catch (e) {
+      AppLogger.warning('Failed to assign responder: $e', 'SosProvider');
+    }
+    return false;
+  }
+
+  Future<bool> updateDispatchStatus(String alertId, String status) async {
+    try {
+      final response = await _dioClient.instance.put(
+        ApiEndpoints.dispatchStatus(alertId),
+        data: {'status': status},
+      );
+      if (response.data['success'] == true) {
+        _replaceAlert(
+          SosModel.fromJson(Map<String, dynamic>.from(response.data['data'])),
+        );
+        return true;
+      }
+    } catch (e) {
+      AppLogger.warning('Failed to update dispatch status: $e', 'SosProvider');
+    }
+    return false;
+  }
+
+  Future<bool> setResponderAvailability(String status) async {
+    try {
+      final response = await _dioClient.instance.put(
+        ApiEndpoints.responderAvailability,
+        data: {'availabilityStatus': status},
+      );
+      return response.data['success'] == true;
+    } catch (e) {
+      AppLogger.warning(
+        'Failed to update responder availability: $e',
+        'SosProvider',
+      );
+      return false;
+    }
+  }
+
+  void _replaceAlert(SosModel alert) {
+    final index = _activeSosList.indexWhere(
+      (item) => item.sosId == alert.sosId,
+    );
+    if (index >= 0) {
+      _activeSosList[index] = alert;
+    } else {
+      _activeSosList.insert(0, alert);
+    }
+    notifyListeners();
+  }
 
   // ==============================================================
   // RESCUE / ADMIN SOCKET
@@ -92,6 +217,17 @@ class SosProvider extends ChangeNotifier {
           'Failed to process SOS status update',
           e,
           null,
+          'SosProvider',
+        );
+      }
+    });
+
+    _dispatchSubscription ??= _socketService.onDispatchUpdated.listen((data) {
+      try {
+        _replaceAlert(SosModel.fromJson(data));
+      } catch (e) {
+        AppLogger.warning(
+          'Failed to process dispatch update: $e',
           'SosProvider',
         );
       }
@@ -152,6 +288,8 @@ class SosProvider extends ChangeNotifier {
     }
 
     _isLoading = true;
+    _lastEmergencyContactNotificationResult = null;
+    _lastSosDeliveryMessage = null;
     notifyListeners();
 
     try {
@@ -173,13 +311,7 @@ class SosProvider extends ChangeNotifier {
         // unless pos != null.
 
         if (pos != null) {
-          debugPrint('SOS GPS: ${pos.latitude}, ${pos.longitude}');
-
-          AppLogger.info(
-            'GPS location obtained: '
-                '${pos.latitude}, ${pos.longitude}',
-            'SosProvider',
-          );
+          AppLogger.info('GPS location obtained for SOS.', 'SosProvider');
         }
       } catch (e) {
         AppLogger.warning('Could not obtain GPS location: $e', 'SosProvider');
@@ -189,16 +321,22 @@ class SosProvider extends ChangeNotifier {
       // SAFE GPS VALUES
       // ----------------------------------------------------------
 
-      final double lat = pos?.latitude ?? 0.0;
-      final double lng = pos?.longitude ?? 0.0;
-      final double alt = pos?.altitude ?? 0.0;
-      final double accuracy = pos?.accuracy ?? 0.0;
-
-      final bool locationAvailable = pos != null;
-
-      debugPrint('SOS location available: $locationAvailable');
-
-      debugPrint('SOS coordinates: $lat, $lng');
+      final candidateLatitude = pos?.latitude;
+      final candidateLongitude = pos?.longitude;
+      final bool locationAvailable =
+          candidateLatitude != null &&
+          candidateLongitude != null &&
+          candidateLatitude.isFinite &&
+          candidateLongitude.isFinite &&
+          candidateLatitude >= -90 &&
+          candidateLatitude <= 90 &&
+          candidateLongitude >= -180 &&
+          candidateLongitude <= 180 &&
+          (candidateLatitude != 0 || candidateLongitude != 0);
+      final double? lat = locationAvailable ? candidateLatitude : null;
+      final double? lng = locationAvailable ? candidateLongitude : null;
+      final double alt = locationAvailable ? pos!.altitude : 0.0;
+      final double accuracy = locationAvailable ? pos!.accuracy : 0.0;
 
       // ----------------------------------------------------------
       // GENERATE SOS ID
@@ -216,6 +354,7 @@ class SosProvider extends ChangeNotifier {
         latitude: lat,
         longitude: lng,
         accuracy: accuracy,
+        locationAvailable: locationAvailable,
       );
 
       // ----------------------------------------------------------
@@ -229,6 +368,7 @@ class SosProvider extends ChangeNotifier {
         userPhone: userPhone,
         latitude: lat,
         longitude: lng,
+        locationAvailable: locationAvailable,
         altitude: alt,
         accuracy: accuracy,
         batteryLevel: 95,
@@ -265,7 +405,8 @@ class SosProvider extends ChangeNotifier {
       final String locationText;
 
       if (locationAvailable) {
-        locationText = 'Location: ($lat, $lng)';
+        locationText =
+            'Location: (${lat!.toStringAsFixed(5)}, ${lng!.toStringAsFixed(5)})';
       } else {
         locationText = 'Location unavailable - GPS permission/location service not available';
       }
@@ -296,10 +437,11 @@ class SosProvider extends ChangeNotifier {
       // ADD TO SYNC QUEUE
       // ----------------------------------------------------------
 
+      int? queuedSosId;
       try {
-        await DBHelper.instance.addToSyncQueue(
+        queuedSosId = await DBHelper.instance.addToSyncQueue(
           'SOS_ALERT',
-          meshPacket.toPayloadString(),
+          jsonEncode(sos.toApiJson()),
         );
 
         AppLogger.info('SOS added to sync queue.', 'SosProvider');
@@ -325,31 +467,66 @@ class SosProvider extends ChangeNotifier {
       }
 
       // ----------------------------------------------------------
-      // EMERGENCY CONTACTS
-      // ----------------------------------------------------------
-
-      try {
-        await EmergencyContactNotificationService.notifyContacts(
-          contacts: emergencyContacts,
-          senderName: userName,
-          latitude: lat,
-          longitude: lng,
-          sosId: sosId,
-        );
-
-        AppLogger.info('Emergency contacts notified.', 'SosProvider');
-      } catch (e) {
-        AppLogger.warning(
-          'Emergency contact notification failed: $e',
-          'SosProvider',
-        );
-      }
-
-      // ----------------------------------------------------------
       // CLOUD BACKEND
       // ----------------------------------------------------------
 
-      await _postSosToBackend(sos);
+      final backendResult = await _postSosToBackend(sos);
+      if (backendResult == null) {
+        final localSmsSubmitted = await _sendOfflineEmergencyContactSms(
+          emergencyContacts: emergencyContacts,
+          senderName: userName,
+          latitude: lat,
+          longitude: lng,
+          locationAvailable: locationAvailable,
+          sosId: sosId,
+          severity: severity,
+          riskLevel: riskPrediction.riskLevel,
+          emergencyDetails: sos.emergencyDetails,
+          timestamp: sos.createdAt,
+        );
+        _lastSosDeliveryMessage =
+            'The backend did not confirm this SOS. It is saved locally for retry.'
+            '${localSmsSubmitted ? ' Android SMS service accepted a request; carrier delivery is unverified.' : ' Offline SMS was not confirmed.'}';
+      } else {
+        if (queuedSosId != null) {
+          try {
+            await DBHelper.instance.deleteSyncQueueItem(queuedSosId);
+          } catch (error) {
+            AppLogger.warning(
+              'Could not clear the already accepted SOS from the sync queue: $error',
+              'SosProvider',
+            );
+          }
+        }
+        final notifications = backendResult['notifications'];
+        final sms = notifications is Map ? notifications['sms'] : null;
+        final email = notifications is Map ? notifications['email'] : null;
+        final smsStatus = sms is Map ? sms['status']?.toString() : 'unknown';
+        final emailStatus = email is Map
+            ? email['status']?.toString()
+            : 'unknown';
+        _lastEmergencyContactNotificationResult = smsStatus == 'accepted';
+        var localSmsStatus = '';
+        if (smsStatus == 'failed' && emergencyContacts.isNotEmpty) {
+          final submitted = await _sendOfflineEmergencyContactSms(
+            emergencyContacts: emergencyContacts,
+            senderName: userName,
+            latitude: lat,
+            longitude: lng,
+            locationAvailable: locationAvailable,
+            sosId: sosId,
+            severity: severity,
+            riskLevel: riskPrediction.riskLevel,
+            emergencyDetails: sos.emergencyDetails,
+            timestamp: sos.createdAt,
+          );
+          localSmsStatus = submitted
+              ? ' Android SMS service accepted a fallback request; carrier delivery is unverified.'
+              : ' Android SMS fallback was not confirmed.';
+        }
+        _lastSosDeliveryMessage =
+            'SOS received by the backend. SMS: $smsStatus; email: $emailStatus.$localSmsStatus';
+      }
 
       _isLoading = false;
 
@@ -371,26 +548,69 @@ class SosProvider extends ChangeNotifier {
   // POST SOS TO BACKEND
   // ==============================================================
 
-  Future<void> _postSosToBackend(SosModel sos) async {
+  Future<Map<String, dynamic>?> _postSosToBackend(SosModel sos) async {
     try {
       final response = await _dioClient.instance.post(
         ApiEndpoints.sos,
-        data: sos.toJson(),
+        data: sos.toApiJson(),
       );
-
-      debugPrint('SOS backend response: ${response.data}');
-
-      AppLogger.info(
-        'SOS successfully sent to central cloud server.',
-        'SosProvider',
-      );
+      final responseData = response.data;
+      if (response.statusCode == null ||
+          response.statusCode! < 200 ||
+          response.statusCode! >= 300 ||
+          responseData is! Map ||
+          responseData['success'] != true) {
+        throw StateError('The backend did not accept the SOS request.');
+      }
+      AppLogger.info('SOS accepted by the backend.', 'SosProvider');
+      return Map<String, dynamic>.from(responseData);
     } catch (err) {
-      debugPrint('SOS backend upload failed: $err');
-
       AppLogger.warning(
-        'SOS saved offline and broadcast through mesh.',
+        'SOS backend submission was not confirmed: $err',
         'SosProvider',
       );
+      return null;
+    }
+  }
+
+  Future<bool> _sendOfflineEmergencyContactSms({
+    required List<EmergencyContact> emergencyContacts,
+    required String senderName,
+    required double? latitude,
+    required double? longitude,
+    required bool locationAvailable,
+    required String sosId,
+    required String severity,
+    required String riskLevel,
+    required String emergencyDetails,
+    required DateTime timestamp,
+  }) async {
+    try {
+      final submitted =
+          await EmergencyContactNotificationService.notifyContacts(
+            contacts: emergencyContacts,
+            senderName: senderName,
+            latitude: latitude,
+            longitude: longitude,
+            locationAvailable: locationAvailable,
+            sosId: sosId,
+            severity: severity,
+            riskLevel: riskLevel,
+            emergencyDetails: emergencyDetails,
+            timestamp: timestamp,
+          );
+      _lastEmergencyContactNotificationResult = submitted;
+      AppLogger.info(
+        submitted
+            ? 'Offline SMS request was accepted by the Android SMS service.'
+            : 'Offline SMS submission was not confirmed.',
+        'SosProvider',
+      );
+      return submitted;
+    } catch (error) {
+      AppLogger.warning('Offline SMS submission failed: $error', 'SosProvider');
+      _lastEmergencyContactNotificationResult = false;
+      return false;
     }
   }
 
@@ -469,6 +689,20 @@ class SosProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> disconnectRealtime() async {
+    await _newAlertSubscription?.cancel();
+    await _statusSubscription?.cancel();
+    await _emergencySubscription?.cancel();
+    await _dispatchSubscription?.cancel();
+    _newAlertSubscription = null;
+    _statusSubscription = null;
+    _emergencySubscription = null;
+    _dispatchSubscription = null;
+    _rescueRefreshTimer?.cancel();
+    _rescueRefreshTimer = null;
+    _socketService.disconnect();
+  }
+
   // ==============================================================
   // MARK RESPONDING
   // ==============================================================
@@ -526,6 +760,7 @@ class SosProvider extends ChangeNotifier {
     _newAlertSubscription?.cancel();
     _statusSubscription?.cancel();
     _emergencySubscription?.cancel();
+    _dispatchSubscription?.cancel();
     _rescueRefreshTimer?.cancel();
 
     _socketService.dispose();

@@ -1,5 +1,5 @@
-name: resq_app
-description: "ResQ - Offline Mesh Communication & SOS Emergency System"
+name: resq_link
+description: "ResQ Link - Offline Mesh Communication & SOS Emergency System"
 publish_to: "none"
 version: 1.0.0+1
 
@@ -28,7 +28,9 @@ dependencies:
   # Database / storage
   sqflite: ^2.3.3+1
   sqflite_common_ffi: ^2.3.3
+  sqflite_common_ffi_web: ^1.2.2
   shared_preferences: ^2.2.3
+  flutter_secure_storage: ^11.2.0
   path_provider: ^2.1.6
   path: ^1.9.0
 
@@ -51,6 +53,7 @@ dependencies:
   record: ^7.1.1
   network_info_plus: ^8.2.1
   url_launcher: ^6.3.2
+  web: ^1.1.2
 
   # Android permissions
   permission_handler: ^11.3.1

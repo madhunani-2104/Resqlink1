@@ -1,20 +1,19 @@
 const logger = require('../config/logger');
-const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-
-const JWT_SECRET = process.env.JWT_SECRET || 'resq_emergency_secret_key_2026_jwt_token';
+const { verifyToken } = require('../config/jwt');
+const { isValidCoordinatePair } = require('../utils/locationUtils');
 
 const verifySocketRole = async (token, allowedRoles) => {
   if (!token) return null;
-  const decoded = jwt.verify(token, JWT_SECRET);
-  const user = await User.findById(decoded.id).select('role');
+  const decoded = verifyToken(token);
+  const user = await User.findOne({ _id: decoded.id, isActive: true }).select('role');
   return user && allowedRoles.includes(user.role) ? user : null;
 };
 
 const verifySocketUser = async (token) => {
   if (!token) return null;
-  const decoded = jwt.verify(token, JWT_SECRET);
-  return User.findById(decoded.id).select('_id role name');
+  const decoded = verifyToken(token);
+  return User.findOne({ _id: decoded.id, isActive: true }).select('_id role name');
 };
 
 const setupSockets = (io) => {
@@ -41,12 +40,6 @@ const setupSockets = (io) => {
 
   io.on('connection', (socket) => {
     logger.info(`Socket Connected: ${socket.id}`);
-
-    socket.on('join_room', (roomId) => {
-      if (typeof roomId !== 'string' || !roomId.trim()) return;
-      socket.join(roomId);
-      logger.info(`Socket ${socket.id} joined room ${roomId}`);
-    });
 
     socket.on('join_user', async (token) => {
       try {
@@ -160,12 +153,47 @@ const setupSockets = (io) => {
       io.to(`user:${targetId}`).emit('call_end', { callId, fromUserId: socket.userId });
     });
 
-    socket.on('update_location', (data) => {
-      socket.broadcast.emit('user_location_updated', data);
+    socket.on('update_location', async (data) => {
+      if (!socket.userId || !data || typeof data !== 'object') return;
+      const { latitude, longitude } = data;
+      if (!isValidCoordinatePair(latitude, longitude)) return;
+      try {
+        const user = await User.findByIdAndUpdate(
+          socket.userId,
+          { lastLocation: { latitude, longitude, updatedAt: new Date() } },
+          { new: true },
+        ).select('name');
+        if (!user) return;
+        socket.broadcast.emit('user_location_updated', {
+          userId: socket.userId,
+          userName: user.name,
+          latitude,
+          longitude,
+          updatedAt: user.lastLocation.updatedAt,
+        });
+      } catch (error) {
+        logger.warn(`Location update rejected for socket ${socket.id}`);
+      }
     });
 
-    socket.on('broadcast_mesh_packet', (packet) => {
-      socket.broadcast.emit('mesh_packet_relayed', packet);
+    socket.on('broadcast_mesh_packet', async (packet) => {
+      if (!socket.userId || !packet || typeof packet !== 'object') return;
+      if (typeof packet.packetId !== 'string' || typeof packet.content !== 'string' ||
+          packet.packetId.length > 160 || packet.content.length > 10000) return;
+      try {
+        const user = await User.findById(socket.userId).select('_id meshId name role isActive');
+        if (!user?.isActive) return;
+        const senderIds = [user._id.toString(), user.meshId].filter(Boolean);
+        if (packet.senderId && !senderIds.includes(packet.senderId)) return;
+        const relayedPacket = {
+          ...packet,
+          senderId: user.meshId || user._id.toString(),
+          senderName: user.name,
+        };
+        socket.broadcast.emit('mesh_packet_relayed', relayedPacket);
+      } catch (error) {
+        logger.warn(`Mesh packet relay rejected for socket ${socket.id}`);
+      }
     });
 
     socket.on('disconnect', () => {
