@@ -20,6 +20,9 @@ const storage = multer.diskStorage({
 
 const allowedMimeTypes = new Set([
   'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+  'audio/aac', 'audio/amr', 'audio/3gpp', 'audio/mp4', 'audio/mpeg',
+  'audio/ogg', 'audio/opus', 'audio/wav', 'audio/webm', 'audio/x-aac',
+  'audio/x-m4a', 'audio/x-wav',
   'application/pdf',
   'text/plain', 'text/csv',
   'application/zip',
@@ -33,15 +36,25 @@ const allowedMimeTypes = new Set([
 
 const allowedExtensions = new Set([
   '.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.txt', '.csv', '.zip',
+  '.aac', '.amr', '.3gp', '.m4a', '.mp3', '.oga', '.ogg', '.opus', '.wav', '.webm',
   '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
 ]);
 
+const mimeAliases = {
+  'image/jpg': 'image/jpeg',
+  'audio/m4a': 'audio/mp4',
+  'application/x-zip-compressed': 'application/zip',
+};
+
 function checkFileType(file, cb) {
   const extension = path.extname(file.originalname).toLowerCase();
-  if (allowedExtensions.has(extension) && allowedMimeTypes.has(file.mimetype)) {
+  const normalizedMime = mimeAliases[file.mimetype] || file.mimetype;
+  if (allowedExtensions.has(extension) && allowedMimeTypes.has(normalizedMime)) {
     return cb(null, true);
   }
-  cb(new Error('Unsupported file type.'));
+  const error = new Error('Unsupported file type.');
+  error.statusCode = 400;
+  cb(error);
 }
 
 const upload = multer({

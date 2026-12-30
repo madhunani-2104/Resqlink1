@@ -99,6 +99,22 @@ Synchronize queued offline transactions from client SQLite database.
   }
   ```
 
+### `POST /mesh/files`
+Upload an authenticated chat attachment using `multipart/form-data`.
+- **Headers**: `Authorization: Bearer <TOKEN>`
+- **Form fields**: `file` (required) and `receiverId` (required)
+- **Limit**: 5 MB per file. Supported image, audio, and document formats are
+  checked by the backend upload middleware.
+- **Response**: `data.fileId`, `name`, `mimeType`, `size`, and `downloadPath`.
+  The client must then store a mesh message referencing the returned `fileId`;
+  downloads are private and authorized against that message.
+
+### `GET /mesh/files/:fileId`
+Download a previously uploaded chat attachment.
+- **Headers**: `Authorization: Bearer <TOKEN>`
+- **Access**: The authenticated user must be the sender or an intended recipient
+  of the mesh message associated with the file.
+
 ---
 
 ## 4. Socket.IO Real-Time Events

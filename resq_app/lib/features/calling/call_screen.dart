@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+
 import '../../core/constants/app_colors.dart';
+import '../../core/services/runtime_permission_service.dart';
+
 import 'call_service.dart';
 
 class CallOverlay extends StatelessWidget {
@@ -36,6 +40,37 @@ class _IncomingCallCard extends StatelessWidget {
   final CallProvider call;
   const _IncomingCallCard({required this.call});
 
+  Future<void> _acceptCall(BuildContext context) async {
+    final incoming = call.incomingCall;
+    if (incoming == null) {
+      return;
+    }
+
+    final microphoneGranted = await RuntimePermissionService.request(
+      context: context,
+      permission: Permission.microphone,
+      title: 'Microphone access',
+      explanation: 'Microphone access is needed to talk during the call.',
+    );
+    if (!microphoneGranted || !context.mounted) {
+      return;
+    }
+
+    if (incoming.type == CallType.video) {
+      final cameraGranted = await RuntimePermissionService.request(
+        context: context,
+        permission: Permission.camera,
+        title: 'Camera access',
+        explanation: 'Camera access is needed to join this video call.',
+      );
+      if (!cameraGranted || !context.mounted) {
+        return;
+      }
+    }
+
+    await call.acceptIncomingCall();
+  }
+
   @override
   Widget build(BuildContext context) {
     final incoming = call.incomingCall!;
@@ -67,7 +102,7 @@ class _IncomingCallCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   ElevatedButton.icon(
-                    onPressed: call.acceptIncomingCall,
+                    onPressed: () => _acceptCall(context),
                     icon: Icon(video ? Icons.videocam : Icons.call),
                     label: const Text('Accept'),
                   ),

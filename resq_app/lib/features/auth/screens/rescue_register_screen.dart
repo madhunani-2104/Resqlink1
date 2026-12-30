@@ -9,7 +9,7 @@ import '../providers/auth_provider.dart';
 class RescueRegisterScreen extends StatefulWidget {
   static const routeName = '/rescue-register';
 
-  const RescueRegisterScreen({Key? key}) : super(key: key);
+  const RescueRegisterScreen({super.key});
 
   @override
   State<RescueRegisterScreen> createState() => _RescueRegisterScreenState();

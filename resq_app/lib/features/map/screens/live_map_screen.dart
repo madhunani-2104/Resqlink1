@@ -11,7 +11,7 @@ LatLng _victimPoint(SosModel victim) =>
     LatLng(victim.latitude!, victim.longitude!);
 
 class LiveMapScreen extends StatefulWidget {
-  const LiveMapScreen({Key? key}) : super(key: key);
+  const LiveMapScreen({super.key});
 
   @override
   State<LiveMapScreen> createState() => _LiveMapScreenState();

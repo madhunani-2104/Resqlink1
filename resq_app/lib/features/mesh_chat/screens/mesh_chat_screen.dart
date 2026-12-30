@@ -1,15 +1,52 @@
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/mesh_chat_provider.dart';
 import 'chat_room_screen.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/runtime_permission_service.dart';
 
 import '../../calling/call_service.dart';
 
 class MeshChatScreen extends StatelessWidget {
-  const MeshChatScreen({Key? key}) : super(key: key);
+  const MeshChatScreen({super.key});
+
+  Future<void> _startCall(
+    BuildContext context, {
+    required String recipientId,
+    required String recipientName,
+    required CallType type,
+  }) async {
+    final microphoneGranted = await RuntimePermissionService.request(
+      context: context,
+      permission: Permission.microphone,
+      title: 'Microphone access',
+      explanation: 'Microphone access is needed to talk during the call.',
+    );
+    if (!microphoneGranted || !context.mounted) {
+      return;
+    }
+
+    if (type == CallType.video) {
+      final cameraGranted = await RuntimePermissionService.request(
+        context: context,
+        permission: Permission.camera,
+        title: 'Camera access',
+        explanation: 'Camera access is needed to start a video call.',
+      );
+      if (!cameraGranted || !context.mounted) {
+        return;
+      }
+    }
+
+    await context.read<CallProvider>().startCall(
+      recipientId: recipientId,
+      recipientName: recipientName,
+      type: type,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -211,12 +248,12 @@ class MeshChatScreen extends StatelessWidget {
                             IconButton(
                               tooltip: 'Audio call',
                               icon: const Icon(Icons.call_rounded, size: 19),
-                              onPressed: () =>
-                                  context.read<CallProvider>().startCall(
-                                    recipientId: peer.id,
-                                    recipientName: peer.name,
-                                    type: CallType.audio,
-                                  ),
+                              onPressed: () => _startCall(
+                                context,
+                                recipientId: peer.id,
+                                recipientName: peer.name,
+                                type: CallType.audio,
+                              ),
                             ),
                             IconButton(
                               tooltip: 'Video call',
@@ -224,12 +261,12 @@ class MeshChatScreen extends StatelessWidget {
                                 Icons.videocam_rounded,
                                 size: 19,
                               ),
-                              onPressed: () =>
-                                  context.read<CallProvider>().startCall(
-                                    recipientId: peer.id,
-                                    recipientName: peer.name,
-                                    type: CallType.video,
-                                  ),
+                              onPressed: () => _startCall(
+                                context,
+                                recipientId: peer.id,
+                                recipientName: peer.name,
+                                type: CallType.video,
+                              ),
                             ),
                           ],
                         ),

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 
 class ManageUsersScreen extends StatefulWidget {
-  const ManageUsersScreen({Key? key}) : super(key: key);
+  const ManageUsersScreen({super.key});
 
   @override
   State<ManageUsersScreen> createState() => _ManageUsersScreenState();

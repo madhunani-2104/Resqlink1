@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 
 class VictimFilterScreen extends StatefulWidget {
-  const VictimFilterScreen({Key? key}) : super(key: key);
+  const VictimFilterScreen({super.key});
 
   @override
   State<VictimFilterScreen> createState() => _VictimFilterScreenState();

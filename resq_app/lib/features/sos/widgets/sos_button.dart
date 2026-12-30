@@ -6,8 +6,7 @@ class SosButton extends StatefulWidget {
   final VoidCallback onTrigger;
   final bool isActive;
 
-  const SosButton({Key? key, required this.onTrigger, this.isActive = false})
-    : super(key: key);
+  const SosButton({super.key, required this.onTrigger, this.isActive = false});
 
   @override
   State<SosButton> createState() => _SosButtonState();

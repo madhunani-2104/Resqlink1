@@ -1,0 +1,11 @@
+﻿.dart_tool/
+.pub-cache/
+.pub/
+.vercel/
+node_modules/
+android/
+ios/
+linux/
+macos/
+windows/
+test/

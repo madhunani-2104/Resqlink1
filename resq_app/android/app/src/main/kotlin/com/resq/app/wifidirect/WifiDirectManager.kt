@@ -58,10 +58,12 @@ class WifiDirectManager(private val context: Context, private val channel: Metho
     fun sendPacket(packetData: String) {
         if (packetData.isBlank()) return
 
-        val sent = writeToOpenSockets(packetData)
-        if (!sent) {
-            pendingPackets.add(packetData)
-            discoverPeers()
+        executor.execute {
+            val sent = writeToOpenSockets(packetData)
+            if (!sent) {
+                pendingPackets.add(packetData)
+                mainHandler.post { discoverPeers() }
+            }
         }
     }
 

@@ -5,7 +5,7 @@ import '../../../core/database/db_helper.dart';
 import '../../../core/constants/app_colors.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({Key? key}) : super(key: key);
+  const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +39,7 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.delete_forever, color: Colors.redAccent),
             onTap: () async {
               await DBHelper.instance.clearAllData();
+              if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Offline SQLite Database Purged Clean.')),
               );

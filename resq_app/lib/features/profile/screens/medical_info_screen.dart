@@ -8,7 +8,7 @@ import '../../../widgets/custom_textfield.dart';
 import '../../../core/constants/app_colors.dart';
 
 class MedicalInfoScreen extends StatefulWidget {
-  const MedicalInfoScreen({Key? key}) : super(key: key);
+  const MedicalInfoScreen({super.key});
 
   @override
   State<MedicalInfoScreen> createState() => _MedicalInfoScreenState();

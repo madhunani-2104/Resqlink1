@@ -4,7 +4,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/services/file_access_service.dart';
 
 class AnalyticsScreen extends StatelessWidget {
-  const AnalyticsScreen({Key? key}) : super(key: key);
+  const AnalyticsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {

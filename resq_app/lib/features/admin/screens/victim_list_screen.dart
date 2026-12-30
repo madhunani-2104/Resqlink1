@@ -5,7 +5,7 @@ import '../../sos/providers/sos_provider.dart';
 import '../../../core/constants/app_colors.dart';
 
 class VictimListScreen extends StatefulWidget {
-  const VictimListScreen({Key? key}) : super(key: key);
+  const VictimListScreen({super.key});
 
   @override
   State<VictimListScreen> createState() => _VictimListScreenState();

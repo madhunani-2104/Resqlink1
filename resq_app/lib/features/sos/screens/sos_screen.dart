@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/sos_provider.dart';
@@ -11,10 +12,11 @@ import '../../auth/providers/auth_provider.dart';
 import '../../mesh_chat/providers/mesh_chat_provider.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/runtime_permission_service.dart';
 import '../../../core/services/voice_recording_service.dart';
 
 class SosScreen extends StatefulWidget {
-  const SosScreen({Key? key}) : super(key: key);
+  const SosScreen({super.key});
 
   @override
   State<SosScreen> createState() => _SosScreenState();
@@ -33,11 +35,12 @@ class _SosScreenState extends State<SosScreen> {
   String? _voiceRecordingPath;
   String? _voiceRecordingBase64;
 
-  File? _capturedPhoto;
+  Uint8List? _capturedPhotoBytes;
   String? _capturedPhotoBase64;
 
   Timer? _recordingTimer;
   Duration _recordingDuration = Duration.zero;
+  bool _isPlayingVoicePreview = false;
 
   @override
   void dispose() {
@@ -46,6 +49,9 @@ class _SosScreenState extends State<SosScreen> {
 
     if (_isRecordingVoice) {
       VoiceRecordingService.stopRecording();
+    }
+    if (_isPlayingVoicePreview) {
+      VoiceRecordingService.stopPlayback();
     }
 
     super.dispose();
@@ -73,6 +79,16 @@ class _SosScreenState extends State<SosScreen> {
     }
 
     try {
+      final permissionGranted = await RuntimePermissionService.request(
+        context: context,
+        permission: Permission.camera,
+        title: 'Camera access',
+        explanation: 'ResQLink needs camera access to capture and attach evidence to your SOS alert.',
+      );
+      if (!permissionGranted || !mounted) {
+        return;
+      }
+
       final XFile? photo = await _imagePicker.pickImage(
         source: ImageSource.camera,
         imageQuality: 70,
@@ -84,13 +100,7 @@ class _SosScreenState extends State<SosScreen> {
         return;
       }
 
-      final file = File(photo.path);
-
-      if (!await file.exists()) {
-        return;
-      }
-
-      final bytes = await file.readAsBytes();
+      final bytes = await photo.readAsBytes();
 
       if (bytes.isEmpty) {
         throw Exception('Captured photo is empty.');
@@ -103,7 +113,7 @@ class _SosScreenState extends State<SosScreen> {
       }
 
       setState(() {
-        _capturedPhoto = file;
+        _capturedPhotoBytes = bytes;
         _capturedPhotoBase64 = base64Photo;
       });
 
@@ -114,13 +124,16 @@ class _SosScreenState extends State<SosScreen> {
         ),
       );
     } catch (e) {
+      debugPrint('Unable to capture SOS photo: $e');
       if (!mounted) {
         return;
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to capture photo: $e'),
+        const SnackBar(
+          content: Text(
+            'Unable to capture photo. Please check camera access and try again.',
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -133,7 +146,7 @@ class _SosScreenState extends State<SosScreen> {
 
   void _removePhoto() {
     setState(() {
-      _capturedPhoto = null;
+      _capturedPhotoBytes = null;
       _capturedPhotoBase64 = null;
     });
 
@@ -146,7 +159,7 @@ class _SosScreenState extends State<SosScreen> {
   // ============================================================
 
   Widget _buildPhotoPreview(bool isDark) {
-    if (_capturedPhoto == null) {
+    if (_capturedPhotoBytes == null) {
       return const SizedBox.shrink();
     }
 
@@ -185,8 +198,8 @@ class _SosScreenState extends State<SosScreen> {
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Image.file(
-              _capturedPhoto!,
+            child: Image.memory(
+              _capturedPhotoBytes!,
               width: double.infinity,
               height: 220,
               fit: BoxFit.cover,
@@ -226,6 +239,16 @@ class _SosScreenState extends State<SosScreen> {
       return;
     }
 
+    final permissionGranted = await RuntimePermissionService.request(
+      context: context,
+      permission: Permission.microphone,
+      title: 'Microphone access',
+      explanation: 'ResQLink needs microphone access to record a voice message for your SOS alert.',
+    );
+    if (!permissionGranted || !mounted) {
+      return;
+    }
+
     final path = await VoiceRecordingService.startRecording();
 
     if (!mounted) {
@@ -236,7 +259,7 @@ class _SosScreenState extends State<SosScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Microphone permission is required for voice recording.',
+            'Could not start recording. Check microphone access and try again.',
           ),
           backgroundColor: Colors.red,
         ),
@@ -347,6 +370,55 @@ class _SosScreenState extends State<SosScreen> {
     );
   }
 
+  Future<void> _playVoicePreview() async {
+    final path = _voiceRecordingPath;
+    if (path == null) {
+      return;
+    }
+    if (_isPlayingVoicePreview) {
+      await VoiceRecordingService.stopPlayback();
+      if (mounted) {
+        setState(() => _isPlayingVoicePreview = false);
+      }
+      return;
+    }
+
+    final played = await VoiceRecordingService.playFile(path);
+    if (mounted) {
+      setState(() => _isPlayingVoicePreview = played);
+      if (!played) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Unable to play the recording preview.'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _removeVoiceRecording() async {
+    await VoiceRecordingService.stopPlayback();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _isRecordingVoice = false;
+      _voiceRecordingPath = null;
+      _voiceRecordingBase64 = null;
+      _recordingDuration = Duration.zero;
+      _isPlayingVoicePreview = false;
+    });
+  }
+
+  Future<void> _cancelVoiceRecording() async {
+    _recordingTimer?.cancel();
+    _recordingTimer = null;
+    if (_isRecordingVoice) {
+      await VoiceRecordingService.stopRecording();
+    }
+    await _removeVoiceRecording();
+  }
+
   // ============================================================
   // TOGGLE VOICE
   // ============================================================
@@ -395,9 +467,9 @@ class _SosScreenState extends State<SosScreen> {
     if (_voiceRecordingBase64 != null && _voiceRecordingBase64!.isNotEmpty) {
       final voiceData = {
         'version': 1,
-        'mimeType': 'audio/mp4',
-        'fileName': _voiceRecordingPath != null
-            ? _voiceRecordingPath!.split(Platform.pathSeparator).last
+        'mimeType': VoiceRecordingService.recordingMimeType,
+        'fileName': VoiceRecordingService.recordingMimeType == 'audio/webm'
+            ? 'sos_voice.webm'
             : 'sos_voice.m4a',
         'durationMs': _recordingDuration.inMilliseconds,
         'audio': _voiceRecordingBase64,
@@ -460,6 +532,16 @@ class _SosScreenState extends State<SosScreen> {
       return;
     }
 
+    final hasLocationPermission = await RuntimePermissionService.request(
+      context: context,
+      permission: Permission.locationWhenInUse,
+      title: 'Location access',
+      explanation: 'Location helps responders find you. You can still send an SOS without sharing your location.',
+    );
+    if (!mounted) {
+      return;
+    }
+
     setState(() {
       _isSendingSos = true;
     });
@@ -495,6 +577,7 @@ class _SosScreenState extends State<SosScreen> {
         broadcastMeshPacket: meshProvider.broadcastEmergencySos,
         notes: notes,
         severity: _selectedSeverity.toUpperCase(),
+        requestLocationPermission: hasLocationPermission,
       );
 
       if (!mounted) {
@@ -520,13 +603,14 @@ class _SosScreenState extends State<SosScreen> {
         setState(() {
           _messageController.clear();
 
-          _capturedPhoto = null;
+          _capturedPhotoBytes = null;
           _capturedPhotoBase64 = null;
 
           _voiceRecordingPath = null;
           _voiceRecordingBase64 = null;
 
           _isRecordingVoice = false;
+          _isPlayingVoicePreview = false;
           _recordingDuration = Duration.zero;
         });
       } else {
@@ -814,7 +898,7 @@ class _SosScreenState extends State<SosScreen> {
                       child: Row(
                         children: [
                           Icon(
-                            _capturedPhoto != null
+                            _capturedPhotoBytes != null
                                 ? Icons.camera_rounded
                                 : Icons.camera_alt_outlined,
                             color: AppColors.headerBlue,
@@ -837,7 +921,7 @@ class _SosScreenState extends State<SosScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  _capturedPhoto != null
+                                  _capturedPhotoBytes != null
                                       ? 'Photo Captured'
                                       : 'Tap to capture',
                                   style: TextStyle(
@@ -857,6 +941,40 @@ class _SosScreenState extends State<SosScreen> {
                 ),
               ],
             ),
+
+            if (_isRecordingVoice || _voiceRecordingBase64 != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  if (_isRecordingVoice)
+                    TextButton.icon(
+                      onPressed: _cancelVoiceRecording,
+                      icon: const Icon(Icons.close_rounded),
+                      label: const Text('Cancel recording'),
+                    )
+                  else ...[
+                    TextButton.icon(
+                      onPressed: _isSendingSos ? null : _playVoicePreview,
+                      icon: Icon(
+                        _isPlayingVoicePreview
+                            ? Icons.stop_circle_outlined
+                            : Icons.play_circle_outline,
+                      ),
+                      label: Text(
+                        _isPlayingVoicePreview
+                            ? 'Stop preview'
+                            : 'Play preview',
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: _isSendingSos ? null : _removeVoiceRecording,
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Remove'),
+                    ),
+                  ],
+                ],
+              ),
+            ],
 
             // PHOTO PREVIEW
             _buildPhotoPreview(isDark),

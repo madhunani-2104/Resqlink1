@@ -16,7 +16,7 @@ import '../../sos/providers/sos_provider.dart';
 import 'live_tracking_screen.dart';
 
 class RescueTeamPortalScreen extends StatefulWidget {
-  const RescueTeamPortalScreen({Key? key}) : super(key: key);
+  const RescueTeamPortalScreen({super.key});
 
   @override
   State<RescueTeamPortalScreen> createState() => _RescueTeamPortalScreenState();

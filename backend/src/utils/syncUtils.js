@@ -1,9 +1,46 @@
+const fs = require('fs');
+const path = require('path');
 const SosAlert = require('../models/SosAlert');
 const MeshMessage = require('../models/MeshMessage');
 const User = require('../models/User');
 const { notifySosRecipients } = require('../services/sosNotificationService');
 const logger = require('../config/logger');
 const { isValidCoordinatePair } = require('./locationUtils');
+
+const uploadsDir = process.env.UPLOADS_DIR || path.join(__dirname, '../../uploads');
+const isSafeFileId = (fileId) => typeof fileId === 'string' && /^[a-zA-Z0-9-]+\.[a-zA-Z0-9]+$/.test(fileId);
+
+const normalizeAttachmentContent = (content) => {
+  const prefix = 'FILE_ATTACHMENT:';
+  if (typeof content !== 'string' || !content.startsWith(prefix)) {
+    return { content, attachment: undefined };
+  }
+  try {
+    const data = JSON.parse(content.slice(prefix.length));
+    if (!data || typeof data !== 'object') {
+      return { content, attachment: undefined };
+    }
+    delete data.inlineBase64;
+    const cleanedContent = `${prefix}${JSON.stringify(data)}`;
+    if (isSafeFileId(data.fileId) && data.fileName) {
+      const storedPath = path.join(uploadsDir, path.basename(data.fileId));
+      if (fs.existsSync(storedPath)) {
+        return {
+          content: cleanedContent,
+          attachment: {
+            fileId: data.fileId,
+            fileName: String(data.fileName).slice(0, 255),
+            mimeType: String(data.mimeType || 'application/octet-stream').slice(0, 150),
+            fileSize: Number(data.fileSize) || 0,
+          },
+        };
+      }
+    }
+    return { content: cleanedContent, attachment: undefined };
+  } catch (_) {
+    return { content, attachment: undefined };
+  }
+};
 
 const normalizePacketType = (value) => {
   if (typeof value !== 'string') return 'CHAT';
@@ -141,7 +178,8 @@ async function processSyncedPayload(dataType, payload, user, io) {
       if (payload.senderId && !authenticatedSenderIds.includes(payload.senderId)) {
         throw new Error('Mesh message sender does not match the authenticated user.');
       }
-      if (typeof payload.content !== 'string' || !payload.content.trim() || payload.content.length > 10000) {
+      const { content: normalizedContent, attachment } = normalizeAttachmentContent(payload.content);
+      if (typeof normalizedContent !== 'string' || !normalizedContent.trim() || normalizedContent.length > 10000) {
         throw new Error('Mesh message content must be between 1 and 10000 characters.');
       }
 
@@ -207,7 +245,7 @@ async function processSyncedPayload(dataType, payload, user, io) {
         senderId: user.meshId || user._id.toString(),
         senderName: user.name,
         receiverId,
-        content: payload.content,
+        content: normalizedContent,
         packetType,
         ttl,
         hopCount,
@@ -218,6 +256,7 @@ async function processSyncedPayload(dataType, payload, user, io) {
             longitude: rawLocation.longitude,
           },
         } : {}),
+        ...(attachment ? { attachment } : {}),
         timestampSent,
         syncStatus: 'SYNCED',
       });

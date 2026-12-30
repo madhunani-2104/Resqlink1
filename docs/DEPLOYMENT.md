@@ -113,10 +113,10 @@ backend Web Service in the Render dashboard:
 - For recovery email, configure `RESEND_API_KEY` and `RESEND_FROM_EMAIL`.
 - For cloud SMS, configure `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and
   either `TWILIO_FROM_NUMBER` or `TWILIO_MESSAGING_SERVICE_SID`.
-- If users exchange uploaded chat files, attach a Render persistent disk
-  mounted at `/var/data` and set `UPLOADS_DIR=/var/data/uploads`. Render's
-  default filesystem is ephemeral; without a persistent disk, uploaded files
-  can disappear after a restart or redeploy.
+- If users exchange uploaded chat images or audio, attach a Render persistent
+  disk mounted at `/var/data` and set `UPLOADS_DIR=/var/data/uploads`. Each file
+  is limited to 5 MB. Render's default filesystem is ephemeral; without a
+  persistent disk, uploaded files can disappear after a restart or redeploy.
 
 Use the MongoDB Atlas connection string in `MONGO_URI`, allow the Render
 service's outbound access in Atlas Network Access, and create a database user

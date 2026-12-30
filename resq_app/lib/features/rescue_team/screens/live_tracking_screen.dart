@@ -18,13 +18,13 @@ class LiveTrackingScreen extends StatefulWidget {
   final double victimLongitude;
 
   const LiveTrackingScreen({
-    Key? key,
+    super.key,
     required this.sosId,
     required this.victimName,
     required this.coordinates,
     required this.victimLatitude,
     required this.victimLongitude,
-  }) : super(key: key);
+  });
 
   @override
   State<LiveTrackingScreen> createState() => _LiveTrackingScreenState();

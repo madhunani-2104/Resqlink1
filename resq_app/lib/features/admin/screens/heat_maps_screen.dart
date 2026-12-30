@@ -8,7 +8,7 @@ import '../../map/providers/map_provider.dart';
 import '../../sos/models/sos_model.dart';
 
 class HeatMapsScreen extends StatefulWidget {
-  const HeatMapsScreen({Key? key}) : super(key: key);
+  const HeatMapsScreen({super.key});
 
   @override
   State<HeatMapsScreen> createState() => _HeatMapsScreenState();

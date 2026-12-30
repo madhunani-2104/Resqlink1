@@ -281,6 +281,7 @@ class SosProvider extends ChangeNotifier {
     Future<void> Function(MeshPacket packet)? broadcastMeshPacket,
     String notes = '',
     String severity = 'CRITICAL',
+    bool requestLocationPermission = true,
   }) async {
     // Prevent double tapping.
     if (_isLoading) {
@@ -300,7 +301,9 @@ class SosProvider extends ChangeNotifier {
       Position? pos;
 
       try {
-        pos = await LocationService.getCurrentPosition();
+        pos = await LocationService.getCurrentPosition(
+          requestPermission: requestLocationPermission,
+        );
 
         // IMPORTANT:
         // pos is nullable, so DO NOT use:

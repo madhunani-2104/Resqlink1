@@ -54,6 +54,7 @@ class MeshChatProvider extends ChangeNotifier {
   final Map<String, MeshPeer> _peersById = {};
 
   final Map<String, String> _deliveryStatusByPacketId = {};
+  final Set<String> _inFlightFileKeys = {};
 
   // ============================================================
   // SUBSCRIPTIONS
@@ -70,6 +71,11 @@ class MeshChatProvider extends ChangeNotifier {
   bool _isMeshActive = false;
 
   int _simulatedPeersCount = 3;
+
+  String? _lastFileTransferError;
+
+  String? get lastFileTransferError => _lastFileTransferError;
+  String? get lastDownloadError => _fileTransferService.lastDownloadError;
 
   // ============================================================
   // GETTERS
@@ -505,11 +511,37 @@ class MeshChatProvider extends ChangeNotifier {
     required String senderName,
     required String voicePayload,
     required String receiverId,
+    String? recordingPath,
+    void Function(int sent, int total)? onUploadProgress,
   }) async {
     final cleanPayload = voicePayload.trim();
 
     if (cleanPayload.isEmpty) {
       return false;
+    }
+
+    if (recordingPath != null && recordingPath.isNotEmpty) {
+      final isWebRecording = recordingPath == 'web-recording';
+      if (!isWebRecording) {
+        final recordingName = recordingPath.split(RegExp(r'[/\\]')).last;
+        final fileSent = await sendFile(
+          senderId: senderId,
+          senderName: senderName,
+          path: recordingPath,
+          receiverId: receiverId,
+          fileName: recordingName.isNotEmpty ? recordingName : 'voice_message.m4a',
+          mimeType: 'audio/mp4',
+          fileSize: 0,
+          onUploadProgress: onUploadProgress,
+        );
+        if (fileSent) {
+          return true;
+        }
+        // Only fall back to inline base64 packet if it fits the 10,000-char limit.
+        if (cleanPayload.length + 'VOICE_MESSAGE_BASE64:'.length > 10000) {
+          return false;
+        }
+      }
     }
 
     final packet = MeshPacket(
@@ -539,18 +571,29 @@ class MeshChatProvider extends ChangeNotifier {
     // ----------------------------------------------------------
 
     try {
-      await _dioClient.instance.post(
+      final response = await _dioClient.instance.post(
         ApiEndpoints.meshMessage,
         data: packet.toJson(),
       );
 
-      _deliveryStatusByPacketId[packet.packetId] = 'Delivered';
-
-      delivered = true;
-
+      if (response.statusCode != null &&
+          response.statusCode! >= 200 &&
+          response.statusCode! < 300 &&
+          response.data is Map &&
+          response.data['success'] == true) {
+        _lastFileTransferError = null;
+        _deliveryStatusByPacketId[packet.packetId] = 'Delivered';
+        delivered = true;
+      } else {
+        _lastFileTransferError = response.data is Map
+            ? response.data['message']?.toString()
+            : null;
+        _lastFileTransferError ??=
+            'The server did not confirm the voice message.';
+      }
       notifyListeners();
-    } catch (_) {
-      // Continue with offline mesh.
+    } catch (error) {
+      _lastFileTransferError = 'Voice message upload failed: $error';
     }
 
     // ----------------------------------------------------------
@@ -589,13 +632,23 @@ class MeshChatProvider extends ChangeNotifier {
     required String fileName,
     required String mimeType,
     required int fileSize,
+    void Function(int sent, int total)? onUploadProgress,
   }) async {
+    _lastFileTransferError = null;
+    final transferKey = '$receiverId::$path';
+    if (!_inFlightFileKeys.add(transferKey)) {
+      _lastFileTransferError = 'This file is already being sent.';
+      return false;
+    }
     try {
       // --------------------------------------------------------
-      // Read local copy for offline transfer.
+      // Read local copy for offline transfer (up to 512 KB for Wi-Fi Direct).
       // --------------------------------------------------------
 
-      final inlineBase64 = await _fileTransferService.readInlineBase64(path);
+      final inlineBase64 = await _fileTransferService.readInlineBase64(
+        path,
+        maxBytes: 512 * 1024,
+      );
 
       // --------------------------------------------------------
       // Upload to server.
@@ -604,6 +657,9 @@ class MeshChatProvider extends ChangeNotifier {
       final uploaded = await _fileTransferService.upload(
         path: path,
         receiverId: receiverId,
+        fileName: fileName,
+        mimeType: mimeType,
+        onSendProgress: onUploadProgress,
       );
 
       // --------------------------------------------------------
@@ -612,28 +668,34 @@ class MeshChatProvider extends ChangeNotifier {
       // --------------------------------------------------------
 
       if (uploaded == null && inlineBase64 == null) {
+        _lastFileTransferError =
+            _fileTransferService.lastUploadError ??
+            'The file could not be uploaded or queued for mesh delivery.';
         return false;
       }
 
+      final inlineFileSize = inlineBase64 == null
+          ? fileSize
+          : base64Decode(inlineBase64).length;
       final fileId =
           uploaded?.fileId ??
           'LOCAL-${DateTime.now().millisecondsSinceEpoch}.bin';
 
-      final metadata = jsonEncode({
+      final metadata = <String, dynamic>{
         'fileId': fileId,
         'fileName': uploaded?.name ?? fileName,
         'mimeType': uploaded?.mimeType ?? mimeType,
-        'fileSize': uploaded?.size ?? fileSize,
+        'fileSize': uploaded?.size ?? inlineFileSize,
         'downloadPath': uploaded?.downloadPath ?? '',
         'inlineBase64': inlineBase64,
-      });
+      };
 
       final packet = MeshPacket(
         packetId: 'FILE-${DateTime.now().millisecondsSinceEpoch}',
         senderId: senderId,
         senderName: senderName,
         receiverId: receiverId,
-        content: 'FILE_ATTACHMENT:$metadata',
+        content: 'FILE_ATTACHMENT:${jsonEncode(metadata)}',
         packetType: MeshPacketType.chat,
         ttl: 7,
       );
@@ -656,16 +718,33 @@ class MeshChatProvider extends ChangeNotifier {
 
       if (uploaded != null) {
         try {
-          await _dioClient.instance.post(
+          final serverMetadata = Map<String, dynamic>.from(metadata)
+            ..remove('inlineBase64');
+          final response = await _dioClient.instance.post(
             ApiEndpoints.meshMessage,
-            data: packet.toJson(),
+            data: {
+              ...packet.toJson(),
+              'content': 'FILE_ATTACHMENT:${jsonEncode(serverMetadata)}',
+            },
           );
 
-          _deliveryStatusByPacketId[packet.packetId] = 'Delivered';
-
+          if (response.statusCode != null &&
+              response.statusCode! >= 200 &&
+              response.statusCode! < 300 &&
+              response.data is Map &&
+              response.data['success'] == true) {
+            _deliveryStatusByPacketId[packet.packetId] = 'Delivered';
+          } else {
+            _lastFileTransferError = response.data is Map
+                ? response.data['message']?.toString()
+                : null;
+            _lastFileTransferError ??=
+                'The server did not confirm the message attachment.';
+          }
           notifyListeners();
-        } catch (_) {
-          // Mesh can still deliver the file.
+        } catch (error) {
+          _lastFileTransferError =
+              'The file uploaded, but the server did not confirm the chat message: $error';
         }
       }
 
@@ -683,8 +762,11 @@ class MeshChatProvider extends ChangeNotifier {
       }
 
       return true;
-    } catch (_) {
+    } catch (error) {
+      _lastFileTransferError = 'File transfer failed: $error';
       return false;
+    } finally {
+      _inFlightFileKeys.remove(transferKey);
     }
   }
 
@@ -696,6 +778,7 @@ class MeshChatProvider extends ChangeNotifier {
     String fileId,
     String fileName, {
     String? inlineBase64,
+    void Function(int received, int total)? onReceiveProgress,
   }) async {
     // ----------------------------------------------------------
     // Try inline file first.
@@ -705,6 +788,7 @@ class MeshChatProvider extends ChangeNotifier {
       final local = await _fileTransferService.writeInlineBase64(
         inlineBase64,
         fileName,
+        fileId: fileId,
       );
 
       if (local != null) {
@@ -716,7 +800,11 @@ class MeshChatProvider extends ChangeNotifier {
     // Otherwise download from server.
     // ----------------------------------------------------------
 
-    return _fileTransferService.download(fileId: fileId, fileName: fileName);
+    return _fileTransferService.download(
+      fileId: fileId,
+      fileName: fileName,
+      onReceiveProgress: onReceiveProgress,
+    );
   }
 
   // ============================================================

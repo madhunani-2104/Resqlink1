@@ -12,7 +12,7 @@ import '../../rescue_activity/providers/rescue_activity_provider.dart';
 import '../providers/admin_provider.dart';
 
 class ReportsExportScreen extends StatelessWidget {
-  const ReportsExportScreen({Key? key}) : super(key: key);
+  const ReportsExportScreen({super.key});
 
   Future<void> _exportIncidentDraft(BuildContext context) async {
     final sosProvider = context.read<SosProvider>();

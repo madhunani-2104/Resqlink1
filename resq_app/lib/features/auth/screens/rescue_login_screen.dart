@@ -11,7 +11,7 @@ import '../../rescue_team/screens/rescue_team_portal_screen.dart';
 class RescueLoginScreen extends StatefulWidget {
   static const routeName = '/rescue-login';
 
-  const RescueLoginScreen({Key? key}) : super(key: key);
+  const RescueLoginScreen({super.key});
 
   @override
   State<RescueLoginScreen> createState() => _RescueLoginScreenState();

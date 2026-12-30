@@ -8,7 +8,7 @@ import '../models/rescue_activity_model.dart';
 import '../providers/rescue_activity_provider.dart';
 
 class RescueActivityScreen extends StatefulWidget {
-  const RescueActivityScreen({Key? key}) : super(key: key);
+  const RescueActivityScreen({super.key});
 
   @override
   State<RescueActivityScreen> createState() => _RescueActivityScreenState();

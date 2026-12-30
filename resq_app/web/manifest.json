@@ -1,11 +1,24 @@
-{
-    "name": "ResQ Link Emergency System",
-    "short_name": "ResQ Link",
-    "start_url": ".",
-    "display": "standalone",
-    "background_color": "#121212",
-    "theme_color": "#D32F2F",
-    "description": "ResQ Link - Offline Mesh Communication & SOS Emergency System",
-    "orientation": "portrait-primary",
-    "prefer_related_applications": false
+﻿{
+    "background_color":  "#121212",
+    "short_name":  "ResQ Link",
+    "icons":  [
+                  {
+                      "type":  "image/png",
+                      "sizes":  "192x192",
+                      "src":  "icons/icon-192.png"
+                  },
+                  {
+                      "type":  "image/png",
+                      "sizes":  "512x512",
+                      "src":  "icons/icon-512.png"
+                  }
+              ],
+    "prefer_related_applications":  false,
+    "theme_color":  "#D32F2F",
+    "display":  "standalone",
+    "name":  "ResQ Link Emergency System",
+    "description":  "ResQ Link - Offline Mesh Communication \u0026 SOS Emergency System",
+    "scope":  "./",
+    "start_url":  "./",
+    "orientation":  "portrait-primary"
 }

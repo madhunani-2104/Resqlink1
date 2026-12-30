@@ -15,8 +15,33 @@ class FileUploadResult {
 }
 
 class FileTransferService {
-  Future<FileUploadResult?> upload({required String path, required String receiverId}) async => null;
-  Future<String?> download({required String fileId, required String fileName}) async => null;
-  Future<String?> readInlineBase64(String path, {int maxBytes = 65536}) async => null;
-  Future<String?> writeInlineBase64(String base64Data, String fileName) async => null;
+  static const int maxUploadBytes = 5000000;
+
+  String? get lastUploadError =>
+      'File upload is not supported on this platform.';
+  String? get lastDownloadError =>
+      'File download is not supported on this platform.';
+
+  static String inferMimeType(String fileName, [String? providedMimeType]) =>
+      providedMimeType ?? 'application/octet-stream';
+
+  Future<FileUploadResult?> upload({
+    required String path,
+    required String receiverId,
+    String? fileName,
+    String? mimeType,
+    void Function(int sent, int total)? onSendProgress,
+  }) async => null;
+  Future<String?> download({
+    required String fileId,
+    required String fileName,
+    void Function(int received, int total)? onReceiveProgress,
+  }) async => null;
+  Future<String?> readInlineBase64(String path, {int maxBytes = 65536}) async =>
+      null;
+  Future<String?> writeInlineBase64(
+    String base64Data,
+    String fileName, {
+    String? fileId,
+  }) async => null;
 }

@@ -7,7 +7,7 @@ import '../../../widgets/loading_indicator.dart';
 import '../providers/scoreboard_provider.dart';
 
 class ScoreboardScreen extends StatefulWidget {
-  const ScoreboardScreen({Key? key}) : super(key: key);
+  const ScoreboardScreen({super.key});
 
   @override
   State<ScoreboardScreen> createState() => _ScoreboardScreenState();

@@ -10,7 +10,7 @@ import '../../../widgets/custom_textfield.dart';
 import '../../../core/constants/app_colors.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({Key? key}) : super(key: key);
+  const LoginScreen({super.key});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();

@@ -18,7 +18,9 @@ class LocationService {
   /// Request GPS permissions and fetch the device's current position.
   /// Returns null when location services/permissions are unavailable instead
   /// of fabricating coordinates.
-  static Future<Position?> getCurrentPosition() async {
+  static Future<Position?> getCurrentPosition({
+    bool requestPermission = true,
+  }) async {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
@@ -31,6 +33,13 @@ class LocationService {
 
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
+        if (!requestPermission) {
+          AppLogger.warning(
+            'Location permission was not granted.',
+            'LocationService',
+          );
+          return null;
+        }
         permission = await Geolocator.requestPermission();
       }
 
@@ -84,7 +93,9 @@ class LocationService {
     }
   }
 
-  static Future<Stream<Position>?> getPositionStream() async {
+  static Future<Stream<Position>?> getPositionStream({
+    bool requestPermission = true,
+  }) async {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
@@ -97,6 +108,13 @@ class LocationService {
 
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
+        if (!requestPermission) {
+          AppLogger.warning(
+            'Location permission was not granted.',
+            'LocationService',
+          );
+          return null;
+        }
         permission = await Geolocator.requestPermission();
       }
 

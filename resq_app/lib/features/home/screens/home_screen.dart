@@ -16,13 +16,13 @@ class HomeScreen extends StatelessWidget {
   final VoidCallback? onNavigateToRescueTeam;
 
   const HomeScreen({
-    Key? key,
+    super.key,
     this.onNavigateToSos,
     this.onNavigateToChat,
     this.onNavigateToMap,
     this.onNavigateToAdmin,
     this.onNavigateToRescueTeam,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -652,7 +652,7 @@ class HomeScreen extends StatelessWidget {
                 final savedPath =
                     await VoiceRecordingService.stopRecording() ??
                     recordingPath;
-                Navigator.pop(ctx);
+                if (ctx.mounted) Navigator.pop(ctx);
                 final voicePayload = savedPath == null
                     ? null
                     : await VoiceRecordingService.createVoiceMessagePayload(
@@ -666,6 +666,7 @@ class HomeScreen extends StatelessWidget {
                     voicePayload: voicePayload,
                   );
                 }
+                if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
@@ -743,6 +744,7 @@ class HomeScreen extends StatelessWidget {
                       text: 'EMERGENCY_BROADCAST:$text',
                     );
                   }
+                  if (!context.mounted) return;
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(

@@ -24,7 +24,7 @@ import 'features/profile/screens/profile_screen.dart';
 import 'widgets/custom_bottom_nav.dart';
 
 class ResQApp extends StatelessWidget {
-  const ResQApp({Key? key}) : super(key: key);
+  const ResQApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -79,7 +79,7 @@ class ResQApp extends StatelessWidget {
 }
 
 class MainNavigationContainer extends StatefulWidget {
-  const MainNavigationContainer({Key? key}) : super(key: key);
+  const MainNavigationContainer({super.key});
 
   @override
   State<MainNavigationContainer> createState() =>

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'file_transfer_service.dart';
 import 'web_file_download_stub.dart'
     if (dart.library.js_interop) 'web_file_download_web.dart'
     as web_download;
@@ -110,11 +111,15 @@ class FileAccessService {
     }
 
     try {
+      final effectiveMimeType = FileTransferService.inferMimeType(
+        path,
+        mimeType,
+      );
       final result = await _channel.invokeMethod<dynamic>(
         'openFile',
         <String, dynamic>{
           'path': path,
-          'mimeType': mimeType.isEmpty ? 'application/octet-stream' : mimeType,
+          'mimeType': effectiveMimeType,
         },
       );
 

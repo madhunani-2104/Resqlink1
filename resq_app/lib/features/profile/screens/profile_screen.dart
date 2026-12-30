@@ -14,7 +14,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/services/preference_service.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({Key? key}) : super(key: key);
+  const ProfileScreen({super.key});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 
 class ManageTeamsScreen extends StatefulWidget {
-  const ManageTeamsScreen({Key? key}) : super(key: key);
+  const ManageTeamsScreen({super.key});
 
   @override
   State<ManageTeamsScreen> createState() => _ManageTeamsScreenState();
