@@ -9,3 +9,16 @@ linux/
 macos/
 windows/
 test/
+build/app/
+build/*_android/
+build/flutter_assets/
+build/flutter_plugin_android_lifecycle/
+build/flutter_webrtc/
+build/jni/
+build/jni_flutter/
+build/native_assets/
+build/reports/
+build/test_cache/
+build/unit_test_assets/
+build/14df55630e05e4ab997392d684fdb810/
+build/*.dill
