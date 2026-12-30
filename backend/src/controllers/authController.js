@@ -356,11 +356,12 @@ const forgotPassword = async (req, res, next) => {
                 resetPasswordToken: 1,
                 resetPasswordExpire: 1,
                 resetPasswordAttempts: 1,
+                resetPasswordLastSentAt: 1,
               },
             }
           );
           logger.warn(
-            `[AUTH] Recovery code submission failed (${error.code || error.name || 'provider error'}; HTTP ${error.status || 'unavailable'}${error.providerCode ? `; provider code ${error.providerCode}` : ''}).`
+            `[AUTH] Recovery code submission failed (${error.code || error.name || 'provider error'}; HTTP ${error.status || 'unavailable'}${error.providerCode ? `; provider code ${error.providerCode}` : ''}${error.providerMessage ? `; detail: ${error.providerMessage}` : ''}).`
           );
         }
       }

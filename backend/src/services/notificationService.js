@@ -23,9 +23,9 @@ const requestWithTimeout = async (url, options) => {
 };
 
 const sendEmail = async ({ to, subject, text }) => {
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL;
-  if (!isEmailConfigured()) {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.RESEND_FROM_EMAIL?.trim();
+  if (!apiKey || !from) {
     const error = new Error(
       'Email provider is not configured (RESEND_API_KEY, RESEND_FROM_EMAIL).'
     );
@@ -51,6 +51,9 @@ const sendEmail = async ({ to, subject, text }) => {
     error.code = 'EMAIL_PROVIDER_REJECTED';
     error.status = response.status;
     if (typeof payload?.name === 'string') error.providerCode = payload.name;
+    if (typeof payload?.message === 'string') {
+      error.providerMessage = payload.message.slice(0, 240);
+    }
     throw error;
   }
 

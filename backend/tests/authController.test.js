@@ -343,7 +343,10 @@ describe('password recovery', () => {
     expect(User.updateOne).toHaveBeenCalledWith(
       expect.objectContaining({ _id: user._id }),
       expect.objectContaining({
-        $unset: expect.objectContaining({ resetPasswordToken: 1 }),
+        $unset: expect.objectContaining({
+          resetPasswordToken: 1,
+          resetPasswordLastSentAt: 1,
+        }),
       }),
     );
     expect(res.status).toHaveBeenCalledWith(202);
