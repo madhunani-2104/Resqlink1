@@ -5,7 +5,7 @@ class ApiEndpoints {
 
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://resq-backend-zgnr.onrender.com/api',
+    defaultValue: 'https://resqlink-backend-vxpk.onrender.com/api',
   );
 
   static const String webBaseUrl = baseUrl;
